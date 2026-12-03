@@ -168,13 +168,6 @@ impl AuthManager {
         Ok(())
     }
 
-    /// Locks the vault and emits a Tauri event
-    pub async fn lock_with_event(&self, app_handle: &tauri::AppHandle) -> Result<()> {
-        self.lock().await?;
-        let _ = app_handle.emit("vault_locked", ());
-        Ok(())
-    }
-
     /// Serializes GUI authentication transitions, including Windows Hello.
     pub(crate) async fn begin_transition(&self) -> MutexGuard<'_, ()> {
         self.transition.lock().await

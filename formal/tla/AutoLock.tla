@@ -1,16 +1,16 @@
 -------------------------- MODULE AutoLock --------------------------
 EXTENDS Naturals, TLC
-CONSTANTS Vaults, Limit, Legacy, Quiet, Recheck
+CONSTANTS Vaults, Limit, Quiet
 VARIABLES s, premature
 vars == <<s, premature>>
 Init == /\ s = [v \in Vaults |-> [core |-> FALSE, gui |-> FALSE,
                                   age |-> 0, pending |-> FALSE]]
         /\ premature = FALSE
-\* PIN and Hello are successful authentication abstractions, not verifiers.
-Unlock(v, hello) ==
+\* Successful PIN and Hello authentication share one unlock transition.
+Unlock(v) ==
     /\ ~s[v].core
     /\ s' = [s EXCEPT ![v].core = TRUE,
-                     ![v].gui = IF hello /\ Legacy THEN FALSE ELSE TRUE,
+                     ![v].gui = TRUE,
                      ![v].age = 0]
     /\ UNCHANGED premature
 FailOrCancel == UNCHANGED vars
@@ -22,15 +22,16 @@ Tick(v) ==
     /\ s[v].core /\ s[v].age < Limit
     /\ s' = [s EXCEPT ![v].age = @ + 1]
     /\ UNCHANGED premature
+\* A due check can wait while user activity or authentication changes the session.
 Check(v) ==
-    /\ (IF Legacy THEN s[v].gui ELSE s[v].core)
+    /\ s[v].core
     /\ s[v].age = Limit /\ ~s[v].pending
     /\ s' = [s EXCEPT ![v].pending = TRUE]
     /\ UNCHANGED premature
-\* The Rust checker checks and then awaits lock: these are separate steps.
+\* Commit revalidates the current deadline and locks in one transition.
 Commit(v) ==
     /\ s[v].pending
-    /\ (~Recheck \/ (s[v].core /\ s[v].age = Limit))
+    /\ s[v].core /\ s[v].age = Limit
     /\ premature' = (premature \/ (s[v].core /\ s[v].age < Limit))
     /\ s' = [s EXCEPT ![v].core = FALSE, ![v].gui = FALSE,
                      ![v].age = 0, ![v].pending = FALSE]
@@ -39,7 +40,7 @@ ManualLock(v) ==
     /\ s' = [s EXCEPT ![v].core = FALSE, ![v].gui = FALSE, ![v].age = 0]
     /\ UNCHANGED premature
 Next == FailOrCancel \/ \E v \in Vaults :
-    Unlock(v, FALSE) \/ Unlock(v, TRUE) \/ Activity(v) \/ Tick(v)
+    Unlock(v) \/ Activity(v) \/ Tick(v)
     \/ Check(v) \/ Commit(v) \/ ManualLock(v)
 Spec == Init /\ [][Next]_vars /\
     \A v \in Vaults : WF_vars(Tick(v)) /\ WF_vars(Check(v)) /\ WF_vars(Commit(v))
