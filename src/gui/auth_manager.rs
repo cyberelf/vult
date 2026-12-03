@@ -16,7 +16,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tauri::Emitter;
 use thiserror::Error;
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex, MutexGuard, RwLock};
 
 /// Errors related to GUI authentication operations
 #[derive(Error, Debug)]
@@ -99,6 +99,7 @@ impl SessionState {
 pub struct AuthManager {
     /// The underlying vault manager
     vault: Arc<VaultManager>,
+    transition: Mutex<()>,
     /// Session state with activity tracking
     session_state: Arc<RwLock<SessionState>>,
     /// Auto-lock duration
@@ -115,6 +116,7 @@ impl AuthManager {
     pub fn new(vault: Arc<VaultManager>, auto_lock_duration: Option<Duration>) -> Self {
         Self {
             vault,
+            transition: Mutex::new(()),
             session_state: Arc::new(RwLock::new(SessionState::new(false))),
             auto_lock_duration: auto_lock_duration.unwrap_or(DEFAULT_AUTO_LOCK_DURATION),
         }
@@ -134,6 +136,7 @@ impl AuthManager {
 
     /// Initializes the vault with a new PIN
     pub async fn initialize(&self, pin: &str) -> Result<()> {
+        let _transition = self.transition.lock().await;
         self.vault
             .auth()
             .init_vault(pin)
@@ -145,6 +148,7 @@ impl AuthManager {
 
     /// Unlocks the vault with a PIN
     pub async fn unlock(&self, pin: &str) -> Result<()> {
+        let _transition = self.transition.lock().await;
         self.vault
             .auth()
             .unlock(pin)
@@ -156,6 +160,7 @@ impl AuthManager {
 
     /// Locks the vault
     pub async fn lock(&self) -> Result<()> {
+        let _transition = self.transition.lock().await;
         self.vault.auth().lock().await.map_err(AuthError::from)?;
         let mut state = self.session_state.write().await;
         state.is_unlocked = false;
@@ -168,6 +173,30 @@ impl AuthManager {
         self.lock().await?;
         let _ = app_handle.emit("vault_locked", ());
         Ok(())
+    }
+
+    /// Serializes GUI authentication transitions, including Windows Hello.
+    pub(crate) async fn begin_transition(&self) -> MutexGuard<'_, ()> {
+        self.transition.lock().await
+    }
+
+    /// Rechecks the current deadline and commits under the same activity lock.
+    /// The transition lock prevents PIN/Hello unlock from interleaving with lock.
+    pub async fn auto_lock_if_needed(&self, app: Option<&tauri::AppHandle>) -> Result<bool> {
+        let _transition = self.transition.lock().await;
+        let mut state = self.session_state.write().await;
+        if !self.vault.is_unlocked()
+            || Duration::from_secs(state.last_activity_secs as u64) < self.auto_lock_duration
+        {
+            return Ok(false);
+        }
+        self.vault.auth().lock().await.map_err(AuthError::from)?;
+        state.is_unlocked = false;
+        state.last_activity_secs = 0;
+        if let Some(app) = app {
+            let _ = app.emit("vault_locked", ());
+        }
+        Ok(true)
     }
 
     /// Checks if the vault is unlocked
@@ -184,7 +213,7 @@ impl AuthManager {
     /// Checks if auto-lock should trigger
     pub async fn should_auto_lock(&self) -> bool {
         let state = self.session_state.read().await;
-        if !state.is_unlocked {
+        if !self.vault.is_unlocked() {
             return false;
         }
         let elapsed = Duration::from_secs(state.last_activity_secs as u64);
@@ -219,7 +248,7 @@ impl AuthManager {
     }
 
     /// Updates session state to unlocked
-    async fn update_state_unlocked(&self) {
+    pub(crate) async fn update_state_unlocked(&self) {
         let mut state = self.session_state.write().await;
         state.is_unlocked = true;
         state.last_activity_secs = 0;
@@ -240,5 +269,60 @@ impl AuthManager {
                 }
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod timeout_verification {
+    use super::*;
+
+    #[tokio::test]
+    async fn stale_timeout_decisions_are_rechecked() {
+        let vault = Arc::new(VaultManager::new("sqlite::memory:").await.unwrap());
+        let auth = AuthManager::new(vault, Some(Duration::from_secs(2)));
+        auth.initialize("regression123").await.unwrap();
+        auth.session_state.write().await.last_activity_secs = 2;
+        assert!(auth.should_auto_lock().await);
+        auth.update_activity().await;
+        assert!(!auth.auto_lock_if_needed(None).await.unwrap());
+        assert!(auth.get_vault_key().await.is_ok());
+        auth.session_state.write().await.last_activity_secs = 2;
+        assert!(auth.should_auto_lock().await);
+        auth.lock().await.unwrap();
+        auth.unlock("regression123").await.unwrap();
+        assert!(!auth.auto_lock_if_needed(None).await.unwrap());
+        auth.session_state.write().await.last_activity_secs = 2;
+        assert!(auth.auto_lock_if_needed(None).await.unwrap());
+        assert!(auth.get_vault_key().await.is_err());
+        assert!(!auth.auto_lock_if_needed(None).await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn exhaustive_timeout_states() {
+        let vault = Arc::new(VaultManager::new("sqlite::memory:").await.unwrap());
+        vault.auth().init_vault("verification123").await.unwrap();
+        for core_unlocked in [true, false] {
+            if !core_unlocked {
+                vault.auth().lock().await.unwrap();
+            }
+            for gui_unlocked in [true, false] {
+                for timeout in 0..=4 {
+                    let auth =
+                        AuthManager::new(Arc::clone(&vault), Some(Duration::from_secs(timeout)));
+                    for elapsed in 0..=5 {
+                        *auth.session_state.write().await = SessionState {
+                            is_unlocked: gui_unlocked,
+                            last_activity_secs: elapsed,
+                        };
+                        assert_eq!(
+                            auth.should_auto_lock().await,
+                            core_unlocked && elapsed as u64 >= timeout
+                        );
+                        auth.update_activity().await;
+                        assert_eq!(auth.should_auto_lock().await, core_unlocked && timeout == 0);
+                    }
+                }
+            }
+        }
     }
 }

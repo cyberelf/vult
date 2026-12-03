@@ -99,9 +99,7 @@ async fn main() {
                 let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(10));
                 loop {
                     interval.tick().await;
-                    if auth_clone.should_auto_lock().await {
-                        let _ = auth_clone.lock_with_event(&app_handle).await;
-                    }
+                    let _ = auth_clone.auto_lock_if_needed(Some(&app_handle)).await;
                 }
             });
             Ok(())

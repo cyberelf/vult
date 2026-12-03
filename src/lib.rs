@@ -71,7 +71,7 @@ pub mod clipboard;
 pub mod crypto;
 
 /// Formal verification harnesses for cryptographic operations
-#[cfg(kani)]
+#[cfg(any(kani, test))]
 mod crypto_verification;
 
 /// Database operations (SQLite with SQLx)

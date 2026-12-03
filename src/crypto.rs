@@ -213,12 +213,6 @@ pub fn decrypt(encrypted: &EncryptedData, key: &VaultKey) -> Result<Vec<u8>> {
         return Err(CryptoError::InvalidNonceLength);
     }
 
-    // Invariant: Ciphertext must not be empty
-    debug_assert!(
-        !encrypted.ciphertext.is_empty(),
-        "Ciphertext cannot be empty"
-    );
-
     let mut nonce_array = [0u8; 12];
     nonce_array.copy_from_slice(&encrypted.nonce);
     let nonce = Nonce::from(nonce_array);

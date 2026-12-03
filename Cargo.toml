@@ -1,6 +1,6 @@
 [package]
 name = "vult"
-version = "0.2.3"
+version = "0.2.4"
 edition = "2021"
 description = "Secure API key vault with PIN authentication and AES-256-GCM encryption"
 license = "MIT"

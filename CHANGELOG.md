@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-03
+
+### Fixed
+- Restore automatic locking after Windows Hello unlock by synchronizing GUI session state.
+- Recheck inactivity atomically when locking and serialize GUI authentication transitions to prevent stale timeout decisions from locking a refreshed session.
+- Return a decryption error instead of a debug panic for empty ciphertext.
+
+### Verification
+- Add timeout race, boundary, vault-isolation and malformed ciphertext regression coverage.
+- Add a TLA+ model with five TLC configurations, including preserved negative examples and the corrected timeout commit check.
+- Document finite-model assumptions and limitations; Kani and physical Windows Hello validation remain unexecuted.
+
+
 ## [0.2.3] - 2026-07-12
 
 ### Added

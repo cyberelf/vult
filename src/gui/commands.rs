@@ -245,6 +245,7 @@ pub async fn unlock_with_biometric(
     window: tauri::Window,
     auth_manager: tauri::State<'_, Arc<AuthManager>>,
 ) -> Result<CommandResponse<()>, String> {
+    let _transition = auth_manager.begin_transition().await;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
     // Extract HWND from Tauri window for proper Windows Hello modal parenting
@@ -273,6 +274,8 @@ pub async fn unlock_with_biometric(
             .await
             .map_err(|e| e.to_string())?;
     }
+
+    auth_manager.update_state_unlocked().await;
 
     Ok(CommandResponse::success(()))
 }

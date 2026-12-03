@@ -550,3 +550,6 @@ async fn verify(&self, message: &str) -> Result<bool> {
 - Tauri Window Handle: https://docs.rs/tauri/latest/tauri/struct.Window.html#method.window_handle
 
 ---
+- 2026-12-03: Windows Python execution aliases may silently skip piped scripts. Resolve the real interpreter and verify file diffs before testing. Biometric unlock must synchronize GUI timeout state; timeout authorization must use core state.
+
+- Run Cargo test/build sequentially on Windows: running test executables can block linker output replacement. Use UTF-8 explicitly when scripting edits.

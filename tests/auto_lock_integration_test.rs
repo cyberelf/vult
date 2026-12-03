@@ -165,3 +165,35 @@ async fn test_long_running_counter() {
         state.last_activity_secs
     );
 }
+
+#[tokio::test]
+async fn test_core_unlock_timeout_regression() {
+    let vault = Arc::new(VaultManager::new("sqlite::memory:").await.unwrap());
+    let auth = AuthManager::new(Arc::clone(&vault), Some(Duration::from_secs(1)));
+    auth.start_activity_counter();
+    vault.auth().init_vault("regression123").await.unwrap();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(auth.should_auto_lock().await);
+    auth.lock().await.unwrap();
+    assert!(!auth.should_auto_lock().await);
+    assert!(auth.get_vault_key().await.is_err());
+    auth.unlock("regression123").await.unwrap();
+    assert!(!auth.should_auto_lock().await);
+}
+
+#[tokio::test]
+async fn test_timeout_isolation_and_failed_unlock() {
+    let a = Arc::new(VaultManager::new("sqlite::memory:").await.unwrap());
+    let b = Arc::new(VaultManager::new("sqlite::memory:").await.unwrap());
+    let auth_a = AuthManager::new(a, Some(Duration::ZERO));
+    let auth_b = AuthManager::new(b, Some(Duration::from_secs(300)));
+    auth_a.initialize("isolation123").await.unwrap();
+    auth_b.initialize("isolation456").await.unwrap();
+    assert!(auth_a.should_auto_lock().await);
+    assert!(!auth_b.should_auto_lock().await);
+    auth_a.lock().await.unwrap();
+    assert!(auth_a.unlock("incorrect123").await.is_err());
+    assert!(!auth_a.should_auto_lock().await);
+    assert!(auth_a.get_vault_key().await.is_err());
+    assert!(auth_b.get_vault_key().await.is_ok());
+}
