@@ -336,6 +336,12 @@ impl AuthService {
                 .map_err(|e| VaultError::Database(e.to_string()))?;
         }
 
+        // Only legacy v1 rows marked during migration need their first per-key salt.
+        self.db
+            .reencrypt_all_keys(&vault_key)
+            .await
+            .map_err(|e| VaultError::Database(e.to_string()))?;
+
         // Reset failed attempts and unlock
         *self.failed_attempts.write().await = 0;
         *self.vault_key.write().await = Some(vault_key);

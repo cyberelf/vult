@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.5] - 2027-01-01
+
+### Fixed
+- Allow different apps to reuse a key name. Empty and omitted app names share one scope.
+- Keep entered fields on save failure and show how to resolve a duplicate in the dialog.
+- Upgrade vaults to schema v3 with a composite primary key and stable UUIDs. A backup is saved beside the database before migration. Older clients cannot open v3.
+
 ## [0.2.4] - 2026-12-03
 
 ### Fixed

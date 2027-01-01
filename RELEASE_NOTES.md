@@ -1,32 +1,17 @@
-# Vult v0.2.3 Release Notes
+# Vult v0.2.5
 
-**Release date:** July 12, 2026
+## Saving keys
 
-Vult v0.2.3 improves the add-key workflow with secure secret generation and in-place value review.
+- Different apps can now use the same key name. For example, GitHub and GitLab can each have a key called `token`.
+- If an app already has a key with that name, Vult explains the conflict in the dialog. Change either name and save again without re-entering the secret, URL or description.
+- An empty app name and an omitted app name count as the same app. Closing the dialog discards the draft.
 
-## Highlights
+## Before upgrading
 
-- Generate a cryptographically secure, 32-character URL-safe secret directly from the API Key input.
-- Review or mask the API key with the new eye/eye-off control.
-- Generated secrets remain masked by default.
-- Accessible labels and tooltips are included for both controls.
-- Fixed Windows Hello enrollment incorrectly rejecting valid PINs after the secure PIN-verification migration.
-- Existing vault databases remain fully compatible; no migration is required.
+**Update all clients that open the same vault.** On first open, Vult upgrades the database to schema v3. Earlier versions cannot open the upgraded file.
 
-## Installation
+Vult saves a backup beside the database before migration, using a name such as `vault.db.<timestamp>.bak`. Keep it secure. If you need to return to an earlier version, use a copy of that backup. It contains only the data saved before the upgrade.
 
-Windows release artifacts include:
+## Windows x64 downloads
 
-- NSIS installer: `Vult_0.2.3_x64-setup.exe`
-- MSI installer: `Vult_0.2.3_x64_en-US.msi`
-- Portable GUI executable: `vult-gui.exe`
-- CLI executable: `vult.exe`
-
-Install over an earlier version to upgrade. Existing encrypted vault data is preserved.
-
-## Verification
-
-- Frontend component and utility tests cover generation, masking, review, and add/edit visibility.
-- The release build runs the Rust test suite, Clippy, frontend production build, and Tauri bundling.
-
-See [CHANGELOG.md](CHANGELOG.md) for the complete release history.
+Choose one installer. Use [the EXE installer](https://github.com/cyberelf/vult/releases/download/v0.2.5/Vult_0.2.5_x64-setup.exe) for a standard installation or [the MSI package](https://github.com/cyberelf/vult/releases/download/v0.2.5/Vult_0.2.5_x64_en-US.msi) for Windows Installer deployments. [SHA256SUMS.txt](https://github.com/cyberelf/vult/releases/download/v0.2.5/SHA256SUMS.txt) lists the checksums for both files.

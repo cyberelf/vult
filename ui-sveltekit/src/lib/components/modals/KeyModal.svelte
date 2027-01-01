@@ -25,24 +25,24 @@
   let description = $state('');
   let processing = $state(false);
   let showKey = $state(false);
+  let saveError = $state('');
+  let errorNotice = $state<HTMLParagraphElement>();
 
-  // Populate form when editing
+  // Enter can submit while the bottom of the scrollable dialog is off screen.
   $effect(() => {
-    if (mode === 'edit' && keyData) {
-      appName = keyData.appName || '';
-      keyName = keyData.keyName || '';
-      keyValue = '';
-      apiUrl = keyData.apiUrl || '';
-      description = keyData.description || '';
-    } else {
-      // Reset form for add mode
-      appName = '';
-      keyName = '';
-      keyValue = '';
-      apiUrl = '';
-      description = '';
-    }
+    errorNotice?.focus();
+  });
+
+  // Discard the draft on close, including the secret, even when reopening in add mode.
+  $effect(() => {
+    const initial = open && mode === 'edit' ? keyData : undefined;
+    appName = initial?.appName ?? '';
+    keyName = initial?.keyName ?? '';
+    apiUrl = initial?.apiUrl ?? '';
+    description = initial?.description ?? '';
+    keyValue = '';
     showKey = false;
+    saveError = '';
   });
 
   function handleGenerateSecret() {
@@ -50,19 +50,17 @@
   }
 
   function getErrorMessage(): string | null {
-    if (keyName.length === 0) return 'Key name is required';
-    if (keyValue.length === 0) return 'API key is required';
+    if (!keyName.trim()) return 'Key name is required';
+    if (!keyValue.trim()) return 'API key is required';
     return null;
   }
 
-  async function handleSubmit() {
+  async function handleSubmit(event: SubmitEvent) {
+    event.preventDefault();
     if (processing) return;
 
-    const error = getErrorMessage();
-    if (error) {
-      uiStore.showToast(error, 'error');
-      return;
-    }
+    saveError = getErrorMessage() ?? '';
+    if (saveError) return;
 
     processing = true;
 
@@ -93,10 +91,7 @@
       // Close modal and reset form
       uiStore.closeModal();
     } catch (err) {
-      uiStore.showToast(
-        err instanceof Error ? err.message : 'Failed to save key',
-        'error'
-      );
+      saveError = err instanceof Error ? err.message : 'Failed to save key. Please try again.';
     } finally {
       processing = false;
     }
@@ -126,13 +121,14 @@
           class="p-2 hover:bg-muted rounded transition-colors"
           onclick={() => uiStore.closeModal()}
           aria-label="Close modal"
+          disabled={processing}
         >
           ✕
         </button>
       </div>
 
       <!-- Form -->
-      <form onsubmit={handleSubmit} class="p-6 space-y-4">
+      <form onsubmit={handleSubmit} oninput={() => saveError = ''} class="p-6 space-y-4">
         <div class="space-y-2">
           <Label htmlFor="app-name">App Name</Label>
           <Input
@@ -223,8 +219,13 @@
         </div>
 
         <!-- Error Display -->
-        {#if getErrorMessage()}
-          <p class="text-sm text-destructive">{getErrorMessage()}</p>
+        {#if saveError}
+          <p
+            bind:this={errorNotice}
+            role="alert"
+            tabindex="-1"
+            class="rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-800 dark:text-red-200"
+          >{saveError}</p>
         {/if}
 
         <!-- Actions -->

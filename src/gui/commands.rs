@@ -10,6 +10,7 @@ use crate::core::validate_pin;
 #[cfg(feature = "windows-biometric")]
 use crate::core::BiometricAvailability;
 use crate::database::{ApiKey, ApiKeyWithSecret, CreateApiKey, UpdateApiKey};
+use crate::error::VaultError;
 use crate::services::key_service::UpdateKeyRequest;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -295,6 +296,15 @@ pub async fn unlock_with_biometric(
 // Key Management Commands (using VaultManager.keys() service)
 // =============================================================================
 
+fn key_write_error(error: VaultError) -> String {
+    match error {
+        VaultError::DuplicateKey { .. } => "duplicate_key",
+        VaultError::Locked => "Vault is locked. Unlock it and try again.",
+        _ => "Could not save the key. Please try again.",
+    }
+    .to_owned()
+}
+
 /// Creates a new API key
 #[tauri::command]
 pub async fn create_api_key(
@@ -315,7 +325,7 @@ pub async fn create_api_key(
             input.description.as_deref(),
         )
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(key_write_error)?;
 
     // Fetch the created key to return full details
     let key = auth_manager
@@ -458,7 +468,7 @@ pub async fn update_api_key(
         .keys()
         .update(&input.id, request)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(key_write_error)?;
 
     // Fetch updated metadata only (no decryption for partial updates)
     let metadata = auth_manager

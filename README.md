@@ -133,6 +133,8 @@ Vult provides two interfaces: a GUI (desktop app) and a CLI (command-line).
    - **API Key Value**: Required
 3. Click "Save"
 
+Different apps can use the same key name. For example, GitHub and GitLab can each have a key called `token`. All entries without an app name share one group. If the pair already exists, change either name and save again. Your entries stay in the dialog until you save successfully or close it.
+
 #### Managing Keys
 - **View**: Click the eye icon to show/hide the key value
 - **Copy**: Click the copy icon to copy the key to clipboard
@@ -377,6 +379,8 @@ Database migrations are handled automatically on startup. The migration system:
 3. Creates a backup before migration
 4. Runs the appropriate migration
 5. Cleans up orphaned tables
+
+Schema v3 uses the app name and key name as the primary key and preserves each entry's UUID. Before upgrading, Vult writes a backup next to the original file, such as `vault.db.<timestamp>.bak`. Older versions of Vult cannot open a v3 database. The backup contains only data from before the upgrade.
 
 To add a new migration:
 1. Increment `SCHEMA_VERSION` in `src/database.rs`

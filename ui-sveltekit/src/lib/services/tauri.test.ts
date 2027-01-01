@@ -256,6 +256,12 @@ describe('Tauri Service Layer', () => {
   });
 
   describe('updateApiKey', () => {
+    it('explains which fields to change when a rename conflicts', async () => {
+      mockInvoke.mockRejectedValueOnce('duplicate_key');
+      await expect(updateApiKey({ id: 1, keyName: 'token' }))
+        .rejects.toThrow('Change App Name or Key Name');
+    });
+
     it('should call update_api_key command with id and params', async () => {
       mockInvoke.mockResolvedValue({
         success: true,

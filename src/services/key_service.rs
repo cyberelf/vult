@@ -112,6 +112,17 @@ pub struct KeyService {
     auth: Arc<AuthService>,
 }
 
+fn key_write_error(error: sqlx::Error, app: Option<&str>, name: &str) -> VaultError {
+    if error
+        .as_database_error()
+        .is_some_and(|db| db.is_unique_violation())
+    {
+        VaultError::duplicate_key(app.unwrap_or_default(), name)
+    } else {
+        VaultError::Database(error.to_string())
+    }
+}
+
 impl KeyService {
     /// Creates a new key service.
     pub fn new(db: Arc<VaultDb>, crypto: Arc<CryptoService>, auth: Arc<AuthService>) -> Self {
@@ -186,14 +197,7 @@ impl KeyService {
         .bind(now)
         .execute(&self.db.pool)
         .await
-        .map_err(|e| {
-            let err_str = e.to_string();
-            if err_str.contains("UNIQUE constraint") {
-                VaultError::duplicate_key(app_name.unwrap_or(""), key_name)
-            } else {
-                VaultError::Database(err_str)
-            }
-        })?;
+        .map_err(|e| key_write_error(e, app_name, key_name))?;
 
         Ok(id)
     }
@@ -476,7 +480,7 @@ impl KeyService {
             .bind(id)
             .execute(&self.db.pool)
             .await
-            .map_err(|e| VaultError::Database(e.to_string()))?;
+            .map_err(|e| key_write_error(e, new_app_name.as_deref(), &new_key_name))?;
         } else {
             // Update metadata only (no encryption context changes)
             sqlx::query(
@@ -494,7 +498,7 @@ impl KeyService {
             .bind(id)
             .execute(&self.db.pool)
             .await
-            .map_err(|e| VaultError::Database(e.to_string()))?;
+            .map_err(|e| key_write_error(e, new_app_name.as_deref(), &new_key_name))?;
         }
 
         Ok(())
@@ -649,7 +653,77 @@ mod tests {
             .create(Some("github"), "token", "value2", None, None)
             .await;
 
-        assert!(result.is_err());
+        assert!(matches!(result, Err(VaultError::DuplicateKey { .. })));
+    }
+
+    #[tokio::test]
+    async fn names_are_scoped_to_the_app_on_create_and_update() {
+        let (service, _auth) = setup_test_services().await;
+        service
+            .create(Some("alpha"), "token", "one", None, None)
+            .await
+            .unwrap();
+        service
+            .create(Some("alpha"), "other", "two", None, None)
+            .await
+            .unwrap();
+        let id = service
+            .create(Some("beta"), "token", "three", None, None)
+            .await
+            .unwrap();
+        let conflict = service
+            .update(
+                &id,
+                UpdateKeyRequest {
+                    app_name: Some(Some("alpha".into())),
+                    ..Default::default()
+                },
+            )
+            .await;
+        assert!(
+            matches!(conflict, Err(VaultError::DuplicateKey { app_name, key_name })
+            if app_name == "alpha" && key_name == "token")
+        );
+        assert_eq!(
+            service.get("alpha", "token").await.unwrap().key_value,
+            "one"
+        );
+        assert_eq!(
+            service.get("beta", "token").await.unwrap().key_value,
+            "three"
+        );
+        service
+            .update(
+                &id,
+                UpdateKeyRequest {
+                    key_name: Some("other".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            service.get("beta", "other").await.unwrap().key_value,
+            "three"
+        );
+    }
+
+    #[tokio::test]
+    async fn omitted_and_empty_app_names_share_one_scope() {
+        let (service, _auth) = setup_test_services().await;
+        service
+            .create(None, "token", "one", None, None)
+            .await
+            .unwrap();
+        for app in [None, Some("")] {
+            let result = service.create(app, "token", "two", None, None).await;
+            assert!(matches!(result, Err(VaultError::DuplicateKey { .. })));
+        }
+        service
+            .create(Some("alpha"), "token", "three", None, None)
+            .await
+            .unwrap();
+        assert_eq!(service.get("", "token").await.unwrap().key_value, "one");
     }
 
     #[tokio::test]

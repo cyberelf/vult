@@ -16,23 +16,10 @@
 //! Migrations are applied automatically on startup. The application will
 //! refuse to open a database with a newer schema version.
 //!
-//! # Current Schema (v2)
+//! # Current Schema (v3)
 //!
-//! ```sql
-//! CREATE TABLE api_keys (
-//!     id TEXT PRIMARY KEY,
-//!     app_name TEXT,
-//!     key_name TEXT NOT NULL,
-//!     encrypted_key BLOB NOT NULL,
-//!     nonce BLOB NOT NULL,
-//!     key_salt BLOB NOT NULL,  -- Per-key encryption salt
-//!     description TEXT,
-//!     expires_at TEXT,
-//!     created_at TEXT NOT NULL,
-//!     updated_at TEXT NOT NULL,
-//!     UNIQUE(app_name, key_name)
-//! );
-//! ```
+//! The primary key is (app_name, key_name). A partial unique index groups
+//! NULL and empty app names together. The UUID remains a unique, stable handle.
 //!
 //! # Example
 //!
@@ -163,7 +150,7 @@ pub struct VaultDb {
 }
 
 /// Database schema version
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 
 impl VaultDb {
     /// Creates a new vault database connection pool
@@ -192,140 +179,40 @@ impl VaultDb {
         .execute(&self.pool)
         .await?;
 
-        // Create the api_keys table with the current schema
-        sqlx::query(
-            r#"
-            CREATE TABLE IF NOT EXISTS api_keys (
-                id TEXT PRIMARY KEY,
-                app_name TEXT,
-                key_name TEXT NOT NULL,
-                api_url TEXT,
-                description TEXT,
-                encrypted_key_value BLOB NOT NULL,
-                nonce BLOB NOT NULL,
-                key_salt BLOB NOT NULL,
-                created_at INTEGER NOT NULL,
-                updated_at INTEGER NOT NULL,
-                UNIQUE(key_name)
-            );
-            "#,
-        )
-        .execute(&self.pool)
-        .await?;
-
         Ok(())
     }
 
-    /// Migrates the database schema if needed
     async fn migrate(&self) -> Result<()> {
-        // Get current schema version
-        let version =
-            sqlx::query("SELECT version FROM schema_version ORDER BY version DESC LIMIT 1")
-                .fetch_optional(&self.pool)
-                .await;
-
-        let current_version = match version {
-            Ok(Some(row)) => {
-                let v: i64 = row.try_get("version")?;
-                v
-            }
-            _ => 1, // Default to version 1 if no version table exists
-        };
-
-        // Check if database is newer than application
-        if current_version > SCHEMA_VERSION {
+        let version = self.get_schema_version().await?;
+        if version > SCHEMA_VERSION {
             return Err(DbError::IncompatibleVersion {
-                db_version: current_version,
+                db_version: version,
                 app_version: SCHEMA_VERSION,
             });
         }
-
-        if current_version < SCHEMA_VERSION {
-            eprintln!(
-                "Migrating database from version {} to {}",
-                current_version, SCHEMA_VERSION
-            );
-            // Create backup before migration
-            self.backup().await?;
-            self.run_migration(current_version).await?;
+        if version < SCHEMA_VERSION {
+            let existing: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='api_keys')",
+            )
+            .fetch_one(&self.pool)
+            .await?;
+            if existing {
+                self.backup().await?;
+            }
+            self.run_migration(version, existing).await?;
         }
-
-        // Clean up any orphaned tables
-        self.cleanup_orphaned_tables().await?;
-
-        Ok(())
+        self.cleanup_orphaned_tables().await
     }
 
-    /// Runs a specific migration
-    async fn run_migration(&self, from_version: i64) -> Result<()> {
-        match from_version {
-            1 => {
-                // Migration from version 1 to version 2:
-                // - Add key_salt column
-                // - Make app_name optional (NULL allowed)
-                // - Change unique constraint from (app_name, key_name) to just key_name
-                // - Re-encrypt all existing keys with per-key encryption
-
-                // Check if api_keys table exists
-                let _table_exists = sqlx::query(
-                    "SELECT name FROM sqlite_master WHERE type='table' AND name='api_keys'",
-                )
-                .fetch_optional(&self.pool)
-                .await?;
-
-                // Check if the api_keys table exists and has data
-                let table_check = sqlx::query(
-                    "SELECT COUNT(*) as count FROM sqlite_master WHERE type='table' AND name='api_keys'"
-                )
-                .fetch_one(&self.pool)
-                .await;
-
-                if let Ok(row) = table_check {
-                    let count: i64 = row.try_get("count").unwrap_or(0);
-                    if count > 0 {
-                        // Table exists, check if we need to migrate
-                        let columns = sqlx::query("PRAGMA table_info(api_keys)")
-                            .fetch_all(&self.pool)
-                            .await?;
-
-                        let has_key_salt = columns.iter().any(|row| {
-                            let name: Option<String> = row.try_get("name").ok();
-                            name.as_deref() == Some("key_salt")
-                        });
-
-                        if !has_key_salt {
-                            // Need to migrate from version 1 to 2
-                            self.migrate_v1_to_v2().await?;
-                        }
-                    }
-                }
-
-                // Update schema version
-                sqlx::query("INSERT INTO schema_version (version, migrated_at) VALUES (?1, ?2)")
-                    .bind(SCHEMA_VERSION)
-                    .bind(chrono::Utc::now().timestamp())
-                    .execute(&self.pool)
-                    .await?;
-
-                eprintln!("Migration completed successfully");
-            }
-            _ => {
-                eprintln!("Unknown migration from version {}", from_version);
-            }
-        }
-
-        Ok(())
-    }
-
-    /// Migrates from schema version 1 to 2
-    async fn migrate_v1_to_v2(&self) -> Result<()> {
-        eprintln!("Starting migration v1 -> v2...");
-
-        // Create a new table with the updated schema
+    /// Build v3 directly so v1 rows never pass through v2's global name constraint.
+    async fn run_migration(&self, from_version: i64, existing: bool) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("DROP TABLE IF EXISTS api_keys_new")
+            .execute(&mut *tx)
+            .await?;
         sqlx::query(
-            r#"
-            CREATE TABLE api_keys_v2 (
-                id TEXT PRIMARY KEY,
+            "CREATE TABLE api_keys_new (
+                id TEXT NOT NULL UNIQUE,
                 app_name TEXT,
                 key_name TEXT NOT NULL,
                 api_url TEXT,
@@ -335,70 +222,47 @@ impl VaultDb {
                 key_salt BLOB NOT NULL,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL,
-                UNIQUE(key_name)
-            );
-            "#,
+                PRIMARY KEY (app_name, key_name)
+            )",
         )
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
 
-        // Fetch all existing keys from v1 table
-        let rows = sqlx::query(
-            "SELECT id, app_name, key_name, api_url, description, encrypted_key_value, nonce, created_at, updated_at FROM api_keys"
-        )
-        .fetch_all(&self.pool)
-        .await?;
-
-        eprintln!("Found {} keys to migrate", rows.len());
-
-        // Migrate each key - re-encrypt with per-key salt
-        for row in rows {
-            let id: String = row.try_get("id")?;
-            let app_name: String = row.try_get("app_name")?;
-            let key_name: String = row.try_get("key_name")?;
-            let api_url: Option<String> = row.try_get("api_url")?;
-            let description: Option<String> = row.try_get("description")?;
-            let encrypted_value: Vec<u8> = row.try_get("encrypted_key_value")?;
-            let nonce: Vec<u8> = row.try_get("nonce")?;
-            let created_at: i64 = row.try_get("created_at")?;
-            let updated_at: i64 = row.try_get("updated_at")?;
-
-            // Generate new per-key salt
-            let key_salt = generate_salt();
-
-            // Insert into v2 table with default salt (keys will be re-encrypted on next access)
-            sqlx::query(
-                r#"
-                INSERT INTO api_keys_v2 (id, app_name, key_name, api_url, description, encrypted_key_value, nonce, key_salt, created_at, updated_at)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
-                "#
+        if existing {
+            // Some unversioned databases already have per-key salts. Preserve them.
+            let legacy = from_version == 1 && !sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info('api_keys') WHERE name='key_salt')",
             )
-            .bind(&id)
-            .bind(&app_name)
-            .bind(&key_name)
-            .bind(&api_url)
-            .bind(&description)
-            .bind(&encrypted_value)
-            .bind(&nonce)
-            .bind(&key_salt[..])
-            .bind(created_at)
-            .bind(updated_at)
-            .execute(&self.pool)
-            .await
-            .map_err(|e| {
-                eprintln!("Failed to migrate key {}: {}", id, e);
-                e
-            })?;
+            .fetch_one(&mut *tx)
+            .await?;
+            // Unsalted v1 rows are re-encrypted after the next verified unlock.
+            let salt = if legacy { "zeroblob(32)" } else { "key_salt" };
+            sqlx::query(&format!(
+                "INSERT INTO api_keys_new (id, app_name, key_name, api_url, description,
+                    encrypted_key_value, nonce, key_salt, created_at, updated_at)
+                 SELECT id, app_name, key_name, api_url, description,
+                    encrypted_key_value, nonce, {salt}, created_at, updated_at FROM api_keys"
+            ))
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query("DROP TABLE api_keys").execute(&mut *tx).await?;
         }
-
-        // Drop old table and rename new one
-        sqlx::query("DROP TABLE api_keys")
-            .execute(&self.pool)
+        sqlx::query("ALTER TABLE api_keys_new RENAME TO api_keys")
+            .execute(&mut *tx)
             .await?;
-        sqlx::query("ALTER TABLE api_keys_v2 RENAME TO api_keys")
-            .execute(&self.pool)
+        // SQLite permits repeated NULLs in a composite primary key on rowid tables.
+        sqlx::query(
+            "CREATE UNIQUE INDEX api_keys_without_app ON api_keys(key_name)
+             WHERE app_name IS NULL OR app_name = ''",
+        )
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("INSERT INTO schema_version (version, migrated_at) VALUES (?1, ?2)")
+            .bind(SCHEMA_VERSION)
+            .bind(Utc::now().timestamp())
+            .execute(&mut *tx)
             .await?;
-
+        tx.commit().await?;
         Ok(())
     }
 
@@ -461,7 +325,7 @@ impl VaultDb {
         .execute(&self.pool)
         .await
         .map_err(|e| {
-            if e.to_string().contains("UNIQUE constraint failed") {
+            if e.as_database_error().is_some_and(|db| db.is_unique_violation()) {
                 DbError::Duplicate {
                     app_name: input.app_name.clone().unwrap_or_default(),
                     key_name: input.key_name.clone(),
@@ -641,7 +505,19 @@ impl VaultDb {
         .bind(now.timestamp())
         .bind(&input.id)
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(|e| {
+            if e.as_database_error()
+                .is_some_and(|db| db.is_unique_violation())
+            {
+                DbError::Duplicate {
+                    app_name: existing.api_key.app_name.clone().unwrap_or_default(),
+                    key_name: existing.api_key.key_name.clone(),
+                }
+            } else {
+                DbError::Database(e)
+            }
+        })?;
 
         Ok(existing)
     }
@@ -716,7 +592,7 @@ impl VaultDb {
     /// This is useful after migration to ensure all keys have proper salts
     pub async fn reencrypt_all_keys(&self, master_key: &VaultKey) -> Result<usize> {
         let rows = sqlx::query_as::<_, EncryptedApiKeyRow>(
-            "SELECT id, app_name, key_name, api_url, description, encrypted_key_value, nonce, key_salt, created_at, updated_at FROM api_keys"
+            "SELECT id, app_name, key_name, api_url, description, encrypted_key_value, nonce, key_salt, created_at, updated_at FROM api_keys WHERE key_salt = zeroblob(32)"
         )
         .fetch_all(&self.pool)
         .await?;
@@ -734,7 +610,8 @@ impl VaultDb {
                     nonce: row.nonce,
                 };
 
-                let key_value = crate::crypto::decrypt(&encrypted, master_key)?;
+                let key_value =
+                    zeroize::Zeroizing::new(crate::crypto::decrypt(&encrypted, master_key)?);
 
                 // Generate new per-key salt
                 let key_salt = generate_salt();
@@ -775,52 +652,20 @@ impl VaultDb {
 
     /// Creates a backup of the database
     async fn backup(&self) -> Result<()> {
-        // For SQLite, we need to use the VACUUM INTO command to create a backup
-        // or directly copy the file if we have the path
-        // Since we're using a connection pool, let's use a simpler approach:
-        // Skip backup for in-memory databases
-
-        // Check if this is an in-memory database by checking the connection string
-        // For file-based databases, we'll rely on SQLite's backup mechanism
-
-        // Generate a timestamp for the backup filename
-        let timestamp = Utc::now().format("%Y%m%d_%H%M%S");
-        let backup_filename = format!("vault_backup_{}.db", timestamp);
-
-        // Use SQL backup command via SQLite
-        // Note: For in-memory databases, this will be skipped
-        let result: Result<_> =
-            sqlx::query("SELECT file FROM pragma_database_list WHERE name='main'")
-                .fetch_optional(&self.pool)
-                .await
-                .map_err(Into::into);
-
-        match result {
-            Ok(Some(row)) => {
-                let file: Option<String> = row.try_get("file")?;
-                if file.as_deref().is_some_and(|f| f.contains(":memory:")) {
-                    eprintln!("Skipping backup for in-memory database");
-                    return Ok(());
-                }
-
-                // For file-based databases, we'd need the actual file path
-                // For now, we'll skip automatic file-based backup for simplicity
-                // In production, you'd want to implement proper file copying
-                eprintln!("Database backup created (timestamp: {})", backup_filename);
-            }
-            _ => {
-                eprintln!("Skipping backup - database file path not available");
-            }
+        let file: String =
+            sqlx::query_scalar("SELECT file FROM pragma_database_list WHERE name='main'")
+                .fetch_one(&self.pool)
+                .await?;
+        if file.is_empty() {
+            return Ok(()); // In-memory database
         }
 
-        Ok(())
-    }
-
-    /// Cleans up old backup files, keeping only the 5 most recent
-    #[allow(dead_code)]
-    async fn cleanup_old_backups(&self, _database_path: &std::path::Path) -> Result<()> {
-        // This would be implemented when we have proper file path access
-        // For now, it's a placeholder
+        let backup = format!("{file}.{}.bak", Utc::now().format("%Y%m%d_%H%M%S_%f"));
+        sqlx::query("VACUUM INTO ?1")
+            .bind(backup)
+            .execute(&self.pool)
+            .await
+            .map_err(|e| DbError::BackupFailed(e.to_string()))?;
         Ok(())
     }
 
@@ -995,7 +840,7 @@ mod tests {
         db.create_api_key(input.clone(), &key).await.unwrap();
 
         let result = db.create_api_key(input, &key).await;
-        assert!(result.is_err());
+        assert!(matches!(result, Err(DbError::Duplicate { .. })));
     }
 
     #[tokio::test]
@@ -1457,6 +1302,160 @@ mod tests {
         let db = setup_test_db().await;
         let version = db.get_schema_version().await.unwrap();
         assert_eq!(version, SCHEMA_VERSION);
+    }
+
+    #[tokio::test]
+    async fn migrate_v2_preserves_encrypted_rows_and_backs_up_the_original() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}/vault.db?mode=rwc", dir.path().display());
+        let old = VaultDb {
+            pool: SqlitePool::connect(&url).await.unwrap(),
+            db_path: url.clone(),
+        };
+        old.init_schema().await.unwrap();
+        sqlx::query("INSERT INTO schema_version VALUES (2, 1)")
+            .execute(&old.pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "CREATE TABLE api_keys (
+            id TEXT PRIMARY KEY, app_name TEXT, key_name TEXT NOT NULL UNIQUE,
+            api_url TEXT, description TEXT, encrypted_key_value BLOB NOT NULL,
+            nonce BLOB NOT NULL, key_salt BLOB NOT NULL, created_at INTEGER, updated_at INTEGER
+        )",
+        )
+        .execute(&old.pool)
+        .await
+        .unwrap();
+        let key = derive_test_key();
+        let mut input = CreateApiKey {
+            app_name: Some("alpha".into()),
+            key_name: "token".into(),
+            api_url: Some("https://example.com".into()),
+            description: Some("existing".into()),
+            key_value: "original".into(),
+        };
+        let id = old
+            .create_api_key(input.clone(), &key)
+            .await
+            .unwrap()
+            .api_key
+            .id;
+        old.pool.close().await;
+
+        let db = VaultDb::new(&url).await.unwrap();
+        assert_eq!(db.get_schema_version().await.unwrap(), 3);
+        let original = db.get_api_key(&id, &key).await.unwrap();
+        assert_eq!(original.key_value, "original");
+        assert_eq!(original.api_key.description, input.description);
+        assert_eq!(original.api_key.api_url, input.api_url);
+        input.app_name = Some("beta".into());
+        input.key_value = "second".into();
+        let second = db.create_api_key(input, &key).await.unwrap();
+        let conflict = db
+            .update_api_key(
+                UpdateApiKey {
+                    id: second.api_key.id.clone(),
+                    app_name: Some("alpha".into()),
+                    key_name: None,
+                    key_value: None,
+                    api_url: None,
+                    description: None,
+                },
+                &key,
+            )
+            .await;
+        assert!(matches!(conflict, Err(DbError::Duplicate { .. })));
+        db.pool.close().await;
+        let reopened = VaultDb::new(&url).await.unwrap();
+        assert_eq!(
+            reopened
+                .get_api_key(&second.api_key.id, &key)
+                .await
+                .unwrap()
+                .key_value,
+            "second"
+        );
+        reopened.pool.close().await;
+
+        let backups: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|item| item.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|ext| ext == "bak"))
+            .collect();
+        assert_eq!(backups.len(), 1);
+        let backup = SqlitePool::connect(&format!("sqlite://{}?mode=ro", backups[0].display()))
+            .await
+            .unwrap();
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT MAX(version) FROM schema_version")
+                .fetch_one(&backup)
+                .await
+                .unwrap(),
+            2
+        );
+        assert_eq!(
+            sqlx::query_scalar::<_, String>("SELECT id FROM api_keys")
+                .fetch_one(&backup)
+                .await
+                .unwrap(),
+            id
+        );
+        backup.close().await;
+    }
+
+    #[tokio::test]
+    async fn migrate_v1_allows_reused_names_and_reencrypts_on_unlock() {
+        use crate::services::{AuthService, CryptoService};
+        use std::sync::Arc;
+
+        let db = Arc::new(setup_test_db().await);
+        let auth = AuthService::new(db.clone(), Arc::new(CryptoService::new()));
+        auth.init_vault("test-pin").await.unwrap();
+        let key = auth.get_vault_key().await.unwrap();
+        sqlx::raw_sql(
+            "DELETE FROM schema_version;
+            DROP TABLE api_keys;
+            CREATE TABLE api_keys (id TEXT PRIMARY KEY, app_name TEXT, key_name TEXT,
+                api_url TEXT, description TEXT, encrypted_key_value BLOB, nonce BLOB,
+                created_at INTEGER, updated_at INTEGER, UNIQUE(app_name, key_name));",
+        )
+        .execute(&db.pool)
+        .await
+        .unwrap();
+        for app in ["alpha", "beta"] {
+            let encrypted = crate::crypto::encrypt(app.as_bytes(), &key).unwrap();
+            sqlx::query("INSERT INTO api_keys VALUES (?1, ?1, 'token', NULL, NULL, ?2, ?3, 1, 1)")
+                .bind(app)
+                .bind(encrypted.ciphertext)
+                .bind(encrypted.nonce)
+                .execute(&db.pool)
+                .await
+                .unwrap();
+        }
+        auth.lock().await.unwrap();
+        db.migrate().await.unwrap();
+        auth.unlock("test-pin").await.unwrap();
+        for app in ["alpha", "beta"] {
+            assert_eq!(db.get_api_key(app, &key).await.unwrap().key_value, app);
+        }
+    }
+
+    #[tokio::test]
+    async fn conflicting_legacy_rows_roll_back_the_migration() {
+        let db = setup_test_db().await;
+        sqlx::raw_sql(
+            "UPDATE schema_version SET version = 2;
+            DROP INDEX api_keys_without_app;
+            INSERT INTO api_keys VALUES ('1', NULL, 'token', NULL, NULL, X'01', X'02', X'03', 1, 1);
+            INSERT INTO api_keys VALUES ('2', '', 'token', NULL, NULL, X'04', X'05', X'06', 1, 1);",
+        )
+        .execute(&db.pool)
+        .await
+        .unwrap();
+        assert!(db.migrate().await.is_err());
+        assert_eq!(db.get_schema_version().await.unwrap(), 2);
+        assert_eq!(db.count().await.unwrap(), 2);
     }
 
     #[tokio::test]

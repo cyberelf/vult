@@ -111,6 +111,15 @@ export async function listApiKeys(): Promise<ListApiKeysResult> {
   }
 }
 
+// Matches key_write_error in src/gui/commands.rs.
+function keyWriteError(error: unknown, action: 'create' | 'update'): Error {
+  const message = error instanceof Error ? error.message : error;
+  if (message === 'duplicate_key') {
+    return new Error('This key name is already in use for this app. Change App Name or Key Name and try again.');
+  }
+  return new Error(`Failed to ${action} API key: ${message}`);
+}
+
 /**
  * Creates a new API key in the vault.
  * The key value is encrypted before storage.
@@ -156,7 +165,7 @@ export async function createApiKey(args: CreateApiKeyArgs): Promise<ApiKey> {
       updatedAt: key.updated_at,
     };
   } catch (error) {
-    throw new Error(`Failed to create API key: ${error}`);
+    throw keyWriteError(error, 'create');
   }
 }
 
@@ -231,7 +240,7 @@ export async function updateApiKey(args: UpdateApiKeyArgs): Promise<ApiKey> {
       updatedAt: key.updated_at,
     };
   } catch (error) {
-    throw new Error(`Failed to update API key: ${error}`);
+    throw keyWriteError(error, 'update');
   }
 }
 
