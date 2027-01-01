@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Dialog } from '$lib/components/ui/shadcn/dialog';
   import { uiStore } from '$lib/stores/ui';
   import { vaultStore } from '$lib/stores/vault';
   import * as tauri from '$lib/services/tauri';
@@ -99,36 +100,9 @@
 </script>
 
 {#if open}
-  <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-    <!-- Backdrop -->
-    <div
-      class="absolute inset-0 bg-black/80"
-      role="presentation"
-    ></div>
-
-    <!-- Modal -->
-    <div
-      class="relative bg-background-surface rounded-lg shadow-lg w-full max-w-[500px] max-h-[85vh] overflow-y-auto border border-border"
-      role="dialog"
-      aria-labelledby="modal-title"
-    >
-      <!-- Header -->
-      <div class="flex justify-between items-center p-6 border-b border-border">
-        <h2 id="modal-title" class="text-xl font-semibold">
-          {mode === 'add' ? 'Add API Key' : 'Edit API Key'}
-        </h2>
-        <button
-          class="p-2 hover:bg-muted rounded transition-colors"
-          onclick={() => uiStore.closeModal()}
-          aria-label="Close modal"
-          disabled={processing}
-        >
-          ✕
-        </button>
-      </div>
-
-      <!-- Form -->
-      <form onsubmit={handleSubmit} oninput={() => saveError = ''} class="p-6 space-y-4">
+  <Dialog title={mode === 'add' ? 'Add API Key' : 'Edit API Key'} busy={processing} onClose={uiStore.closeModal}>
+    <form onsubmit={handleSubmit} oninput={() => saveError = ''} class="space-y-4">
+      <div class="grid gap-4 sm:grid-cols-2">
         <div class="space-y-2">
           <Label htmlFor="app-name">App Name</Label>
           <Input
@@ -146,107 +120,107 @@
             id="key-name"
             type="text"
             bind:value={keyName}
-            placeholder="e.g., Personal Access Token"
+            placeholder="e.g., Access token"
             required
             disabled={processing}
           />
         </div>
+      </div>
 
-        <div class="space-y-2">
-          <Label htmlFor="key-value">API Key</Label>
-          <div class="relative">
-            <Input
-              id="key-value"
-              type={showKey ? 'text' : 'password'}
-              bind:value={keyValue}
-              placeholder="ghp_xxxxxxxxxxxx"
-              required
-              disabled={processing}
-              autocomplete="new-password"
-              className={mode === 'add' ? 'pr-20 font-mono' : 'pr-11 font-mono'}
-            />
-            <div class="absolute inset-y-0 right-1 flex items-center">
-              {#if mode === 'add'}
-                <button
-                  type="button"
-                  class="p-2 text-muted-foreground hover:text-foreground rounded transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-                  onclick={handleGenerateSecret}
-                  disabled={processing}
-                  aria-label="Generate random secret"
-                  title="Generate random secret"
-                >
-                  <KeyRound class="w-4 h-4" />
-                </button>
-              {/if}
+      <div class="space-y-2">
+        <Label htmlFor="key-value">API Key</Label>
+        <div class="relative">
+          <Input
+            id="key-value"
+            type={showKey ? 'text' : 'password'}
+            bind:value={keyValue}
+            placeholder="ghp_xxxxxxxxxxxx"
+            required
+            disabled={processing}
+            autocomplete="new-password"
+            className={mode === 'add' ? 'pr-20 font-mono' : 'pr-11 font-mono'}
+          />
+          <div class="absolute inset-y-0 right-1 flex items-center">
+            {#if mode === 'add'}
               <button
                 type="button"
                 class="p-2 text-muted-foreground hover:text-foreground rounded transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-                onclick={() => showKey = !showKey}
+                onclick={handleGenerateSecret}
                 disabled={processing}
-                aria-label={showKey ? 'Hide API key' : 'Review API key'}
-                title={showKey ? 'Hide API key' : 'Review API key'}
+                aria-label="Generate random secret"
+                title="Generate random secret"
               >
-                {#if showKey}
-                  <EyeOff class="w-4 h-4" />
-                {:else}
-                  <Eye class="w-4 h-4" />
-                {/if}
+                <KeyRound class="w-4 h-4" />
               </button>
-            </div>
+            {/if}
+            <button
+              type="button"
+              class="p-2 text-muted-foreground hover:text-foreground rounded transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+              onclick={() => showKey = !showKey}
+              disabled={processing}
+              aria-label={showKey ? 'Hide API key' : 'Review API key'}
+              title={showKey ? 'Hide API key' : 'Review API key'}
+            >
+              {#if showKey}
+                <EyeOff class="w-4 h-4" />
+              {:else}
+                <Eye class="w-4 h-4" />
+              {/if}
+            </button>
           </div>
         </div>
+      </div>
 
-        <div class="space-y-2">
-          <Label htmlFor="api-url">API URL (Optional)</Label>
-          <Input
-            id="api-url"
-            type="url"
-            bind:value={apiUrl}
-            placeholder="https://api.github.com"
-            disabled={processing}
-          />
-        </div>
+      <div class="space-y-2">
+        <Label htmlFor="api-url">API URL (Optional)</Label>
+        <Input
+          id="api-url"
+          type="url"
+          bind:value={apiUrl}
+          placeholder="https://api.github.com"
+          disabled={processing}
+        />
+      </div>
 
-        <div class="space-y-2">
-          <Label htmlFor="description">Description (Optional)</Label>
-          <Textarea
-            id="description"
-            bind:value={description}
-            placeholder="Used for GitHub API access"
-            rows="3"
-            disabled={processing}
-          />
-        </div>
+      <div class="space-y-2">
+        <Label htmlFor="description">Description (Optional)</Label>
+        <Textarea
+          id="description"
+          bind:value={description}
+          placeholder="Used for GitHub API access"
+          rows="2"
+          disabled={processing}
+        />
+      </div>
 
-        <!-- Error Display -->
-        {#if saveError}
-          <p
-            bind:this={errorNotice}
-            role="alert"
-            tabindex="-1"
-            class="rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-800 dark:text-red-200"
-          >{saveError}</p>
-        {/if}
+      <!-- Error Display -->
+      {#if saveError}
+        <p
+          bind:this={errorNotice}
+          role="alert"
+          tabindex="-1"
+          class="rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-800 dark:text-red-200"
+        >{saveError}</p>
+      {/if}
 
-        <!-- Actions -->
-        <div class="flex justify-end gap-3 pt-4 border-t border-border">
-          <Button
-            type="button"
-            variant="secondary"
-            onclick={() => uiStore.closeModal()}
-            disabled={processing}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={processing}
-          >
-            {processing ? 'Saving...' : 'Save'}
-          </Button>
-        </div>
-      </form>
-    </div>
-  </div>
+      <!-- Actions -->
+      <div class="flex justify-end gap-3 pt-4 border-t border-border">
+        <Button
+          type="button"
+          variant="secondary"
+          onclick={() => uiStore.closeModal()}
+          disabled={processing}
+        >
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={processing}
+        >
+          {processing ? 'Saving...' : 'Save'}
+        </Button>
+      </div>
+    </form>
+  </Dialog>
 {/if}

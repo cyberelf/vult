@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.7] - 2027-01-01
+
+### Added
+- Switch between List and By app. Collapse groups, search across apps and see how many keys match. Vult remembers your preferred view on this device.
+- See the installed version and a short introduction before unlocking.
+
+### Changed
+- Refresh the desktop icon, welcome illustration, light and dark themes, key list and dialogs. Narrow windows use a compact layout.
+
+### Fixed
+- Revealing a key no longer copies it to the clipboard. Use Copy to copy it.
+
 ## [0.2.6] - 2027-01-01
 
 ### Added

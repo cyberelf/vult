@@ -19,7 +19,7 @@
 
 <dialog bind:this={dialog} aria-labelledby="update-title"
   oncancel={(event) => { event.preventDefault(); updates.dismiss(); }}
-  class="m-auto w-[min(92vw,30rem)] rounded-xl border border-border bg-card p-6 text-foreground shadow-xl backdrop:bg-black/60">
+  class="m-auto w-[min(92vw,30rem)] rounded-2xl border bg-card p-6 text-foreground shadow-2xl backdrop:bg-slate-950/45 backdrop:backdrop-blur-[3px]">
   <h2 class="text-xl font-semibold" id="update-title">
     {$updates.offer ? `Update to Vult v${$updates.offer.version}` : 'Software update'}
   </h2>
@@ -32,13 +32,13 @@
       <div class="my-4 max-h-[35vh] overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/50 p-3 text-sm">{$updates.offer.notes}</div>
     {/if}
     <p class="my-4 text-sm">Vult will download the update from GitHub, verify its signature, lock your vault and restart.</p>
-    <div class="flex justify-end gap-2">
+    <div class="flex flex-wrap justify-end gap-2">
       <Button variant="secondary" onclick={updates.dismiss}>Later</Button>
       <Button variant="primary" onclick={updates.install}>Install and restart</Button>
     </div>
   {:else}
     <p role="alert" class="my-4 text-sm">{$updates.error}</p>
-    <div class="flex justify-end gap-2">
+    <div class="flex flex-wrap justify-end gap-2">
       <Button variant="secondary" onclick={updates.dismiss}>Close</Button>
       {#if $currentScreen === 'vault'}
         <Button variant="primary" onclick={updates.check} disabled={$updates.status === 'checking'}>

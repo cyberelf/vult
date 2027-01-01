@@ -20,6 +20,15 @@ import type {
   UnlockBiometricArgs,
 } from '$lib/types';
 
+/** Read ApiKeyWithSecret from get_api_key without writing to the clipboard. */
+export async function revealApiKey(id: ApiKey['id']): Promise<string> {
+  const response = await invoke<CommandResponse<Pick<ApiKey, 'key_value'>>>('get_api_key', { id: String(id) });
+  if (!response.success || !response.data?.key_value) {
+    throw new Error('Could not reveal the API key.');
+  }
+  return response.data.key_value;
+}
+
 async function updaterCommand<T>(command: string, args?: { version: string }): Promise<T> {
   try {
     const result = await invoke<CommandResponse<T>>(command, args);

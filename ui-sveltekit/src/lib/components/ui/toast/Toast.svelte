@@ -30,13 +30,11 @@
 
 {#if visible}
   <div
-    class="fixed bottom-4 right-4 z-[100] flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg min-w-[300px] max-w-[500px] text-white"
-    class:bg-success={toastType === 'success'}
-    class:bg-destructive={toastType === 'error'}
-    class:bg-primary={toastType === 'info'}
+    class="fixed bottom-4 right-4 z-[100] flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg max-w-[min(500px,90vw)] border bg-card text-foreground"
+    role="status"
     transition:fade={{ duration: 200 }}
   >
-    <svelte:component this={iconMap[toastType]} class="w-5 h-5 flex-shrink-0" />
+    <svelte:component this={iconMap[toastType]} class={toastType === 'error' ? 'size-5 shrink-0 text-danger' : 'size-5 shrink-0 text-primary'} />
     <span class="flex-1 text-sm font-medium">{toastMessage}</span>
   </div>
 {/if}

@@ -1,10 +1,18 @@
-# Vult v0.2.6
+# Vult v0.2.7
 
-## Desktop updates from GitHub Releases
+## Group keys by app
 
-Vult checks for a new stable release when you start the app. After unlocking, select **Review update** to read the release notes. Choose **Later** to keep working, or **Install and restart** to download the update. Vult verifies the signed package and version before locking the vault and running the installer.
+Select **By app** next to the search box to group your keys. Each group shows a count and can be collapsed. Search opens matching groups. Keys without an app appear under **No app**. Choose **List** to go back. Vult remembers your view on this device.
 
-In **Settings → Software updates**, you can check manually or turn off startup checks. You can still use the vault offline.
+## Desktop improvements
+
+- A new shield icon and vault illustration accompany a short introduction. The installed version is visible before and after unlocking.
+- The key list, search, settings and dialogs now adapt to narrow windows and both color themes.
+- Revealing a key leaves the clipboard unchanged. Use **Copy** when you want to copy it.
+
+## Updating from v0.2.6
+
+Open **Settings → Software updates → Check for updates**, then choose **Review update** and **Install and restart**. Vult verifies the signed package before running the matching installer. This version does not change the database schema.
 
 ## Upgrading from v0.2.5 or earlier
 

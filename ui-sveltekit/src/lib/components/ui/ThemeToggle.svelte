@@ -12,11 +12,11 @@
   onclick={() => themeStore.toggle()}
   title={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
   aria-label="Toggle theme"
-  class="transition-transform hover:scale-110"
+  class="text-foreground-secondary"
 >
   {#if theme === 'light'}
-    <Sun class="w-5 h-5" />
-  {:else}
     <Moon class="w-5 h-5" />
+  {:else}
+    <Sun class="w-5 h-5" />
   {/if}
 </Button>

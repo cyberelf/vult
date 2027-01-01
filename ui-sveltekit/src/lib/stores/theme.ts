@@ -3,7 +3,7 @@
  */
 
 import { writable } from 'svelte/store';
-import { browser } from '$app/environment';
+const browser = typeof window !== 'undefined';
 
 export type Theme = 'light' | 'dark';
 

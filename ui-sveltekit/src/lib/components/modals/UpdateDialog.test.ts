@@ -15,10 +15,6 @@ vi.mock('$lib/stores/vault', () => ({
 describe('Settings updates', () => {
   beforeEach(() => {
     vi.stubGlobal('__APP_VERSION__', '0.2.6');
-    Object.defineProperties(HTMLDialogElement.prototype, {
-      showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
-      close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
-    });
   });
   afterEach(() => {
     vi.unstubAllGlobals();

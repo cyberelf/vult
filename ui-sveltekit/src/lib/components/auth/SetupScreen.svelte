@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { vaultStore } from '$lib/stores/vault';
+  import { TriangleAlert } from 'lucide-svelte';
+  import { error, vaultStore } from '$lib/stores/vault';
   import { Button } from '$lib/components/ui/shadcn/button';
   import { Input } from '$lib/components/ui/shadcn/input';
   import { Label } from '$lib/components/ui/shadcn/label';
@@ -8,7 +9,8 @@
   let pinConfirm = $state('');
   let processing = $state(false);
 
-  async function handleSubmit() {
+  async function handleSubmit(event: SubmitEvent) {
+    event.preventDefault();
     if (processing) return;
 
     // Client-side validation
@@ -33,73 +35,61 @@
     }
     return null;
   }
-
-  import { error } from '$lib/stores/vault';
 </script>
 
-<div class="auth-container container max-w-[600px] mx-auto px-4 py-8">
-  <div class="card bg-card rounded-lg p-8 shadow-lg">
-    <div class="text-center mb-8">
-      <h1 class="text-4xl font-bold mb-2">Vult</h1>
-      <p class="text-muted-foreground">Secure API Key Vault</p>
-      <p class="text-sm text-muted-foreground mt-4">
-        Create a PIN to secure your vault. Remember this PIN - there is no recovery mechanism!
-      </p>
-    </div>
+<h1 class="text-[27px] font-semibold tracking-tight">Create your vault</h1>
+<p class="mb-5 mt-1 text-sm text-muted-foreground">Choose a PIN to protect your API keys.</p>
 
-    <form on:submit|preventDefault={handleSubmit} class="space-y-6">
-      <div class="space-y-2">
-        <Label htmlFor="pin">PIN</Label>
-        <Input
-          id="pin"
-          type="password"
-          bind:value={pin}
-          placeholder="Enter your PIN (min 6 characters)"
-          minlength={6}
-          required
-          disabled={processing}
-          autocomplete="new-password"
-        />
-      </div>
-
-      <div class="space-y-2">
-        <Label htmlFor="pin-confirm">Confirm PIN</Label>
-        <Input
-          id="pin-confirm"
-          type="password"
-          bind:value={pinConfirm}
-          placeholder="Confirm your PIN"
-          minlength={6}
-          required
-          disabled={processing}
-          autocomplete="new-password"
-        />
-      </div>
-
-      {#if getErrorMessage()}
-        <p class="text-sm text-destructive">{getErrorMessage()}</p>
-      {/if}
-
-      {#if $error}
-        <div class="p-3 bg-destructive/10 border border-destructive/20 rounded-md">
-          <p class="text-sm text-destructive">{$error}</p>
-        </div>
-      {/if}
-
-      <Button
-        type="submit"
-        variant="primary"
-        class="w-full"
-        disabled={processing || pin.length < 6 || pin !== pinConfirm}
-      >
-        {processing ? 'Creating Vault...' : 'Create Vault'}
-      </Button>
-    </form>
+<form onsubmit={handleSubmit} class="space-y-4">
+  <div class="space-y-2">
+    <Label htmlFor="pin">PIN</Label>
+    <Input
+      id="pin"
+      type="password"
+      bind:value={pin}
+      placeholder="At least 6 characters"
+      minlength={6}
+      required
+      disabled={processing}
+      autocomplete="new-password"
+    />
   </div>
-</div>
 
-<style>
-  .card {
-    background: var(--card);
-  }
-</style>
+  <div class="space-y-2">
+    <Label htmlFor="pin-confirm">Confirm PIN</Label>
+    <Input
+      id="pin-confirm"
+      type="password"
+      bind:value={pinConfirm}
+      placeholder="Confirm your PIN"
+      minlength={6}
+      required
+      disabled={processing}
+      autocomplete="new-password"
+    />
+  </div>
+
+  {#if getErrorMessage()}
+    <p class="text-sm text-destructive">{getErrorMessage()}</p>
+  {/if}
+
+  {#if $error}
+    <div class="p-3 bg-destructive/10 border border-destructive/20 rounded-md">
+      <p class="text-sm text-destructive">{$error}</p>
+    </div>
+  {/if}
+
+  <Button
+    type="submit"
+    variant="primary"
+    class="mt-2 w-full"
+    disabled={processing || pin.length < 6 || pin !== pinConfirm}
+  >
+    {processing ? 'Creating Vault...' : 'Create Vault'}
+  </Button>
+</form>
+
+<p class="mt-5 flex gap-2 text-xs leading-5 text-muted-foreground">
+  <TriangleAlert class="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+  If you forget this PIN, you’ll lose access to your keys. There’s no recovery option.
+</p>

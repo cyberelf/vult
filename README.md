@@ -6,7 +6,7 @@
 
 A cross-platform desktop application for securely storing and managing API keys with client-side encryption.
 
-![Version](https://img.shields.io/badge/version-0.2.3-blue)
+![Version](https://img.shields.io/badge/version-0.2.7-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Rust](https://img.shields.io/badge/rust-1.80%2B-orange)
 ![Tauri](https://img.shields.io/badge/tauri-2.1%2B-blueviolet)
@@ -19,40 +19,20 @@ A cross-platform desktop application for securely storing and managing API keys 
 - 🔑 **Per-Key Encryption**: Each API key encrypted with unique derived key
 - 🔓 **Windows Hello**: Optional biometric unlock on Windows 10/11 (feature-gated)
 - ⏱️ **Auto-Lock**: Automatically locks after 5 minutes of inactivity
-- 📋 **Clipboard Integration**: Copy keys with auto-clear after 45 seconds
+- 📋 **Clipboard Integration** — Reveal a key without copying it, or use Copy for a timed clipboard transfer
 - 🔍 **Search**: Quickly find keys by app name, key name, or description
-- 📊 **Table View**: Clean, table-based UI with inline editing
+- 📊 **Key views** — Switch between a flat list and collapsible app groups with inline editing
 - 💾 **Database Migration**: Automatic schema migrations with backups
 - 🖥️ **Cross-Platform**: Windows, macOS, and Linux support
 - 📱 **Responsive UI**: Adapts smoothly to any window size from 320px to 4K+
 
-## Responsive Design
+## Desktop views
 
-Vult features a fully responsive, autoscaling UI that adapts to any window size.
+The welcome screen shows the installed version and a brief introduction. Use the theme button in the header to switch between light and dark mode. On narrow windows, key details stack below each name.
 
-### Viewport Support
-- **Small (320px - 767px)**: Compact layout with stacked components
-- **Medium (768px - 1023px)**: Tablet/compact desktop layout
-- **Large (1024px+)**: Full desktop layout with expanded spacing
+Choose **By app** next to the search box to group keys by application. Each heading shows the number of matching keys. Select it to expand or collapse the group. Keys without an app appear under **No app**. Searching opens matching groups automatically.
 
-### Responsive Features
-- **Fluid Typography**: Text scales smoothly using CSS `clamp()` - no discrete jumps
-- **Autoscaling Components**: Buttons, forms, and modals adapt to viewport size
-- **Responsive Tables**: Transforms to stacked card layout on small viewports
-- **Touch-Friendly**: All interactive elements meet 44x44px touch target minimum
-- **Keyboard Accessible**: Visible focus rings on all interactive elements
-
-### Breakpoint Strategy
-| Breakpoint | Width | Layout |
-|------------|-------|--------|
-| Small | 320px - 767px | Single column, stacked cards |
-| Medium | 768px - 1023px | Two-column forms, optimized spacing |
-| Large | 1024px+ | Multi-column, expanded spacing |
-
-### Container Widths
-- **Setup/Unlock Screens**: `clamp(320px, 80vw, 600px)`
-- **Vault Screen**: `clamp(400px, 90vw, 1200px)`
-- **Modals**: `min(90vw, 500px)` on small, `500px` fixed on large
+Expand a key to edit its app name and move it to a different group. Choose **List** to return to a flat list. Vult remembers the view on this device.
 
 ## Security
 

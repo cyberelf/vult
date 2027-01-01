@@ -10,19 +10,19 @@
     class?: string;
   }
 
-  let { 
-    value = '', 
-    onSave, 
-    label = 'Edit', 
-    placeholder = 'Empty', 
-    class: className = '' 
+  let {
+    value = '',
+    onSave,
+    label = 'Edit',
+    placeholder = 'Empty',
+    class: className = ''
   }: Props = $props();
 
   let isEditing = $state(false);
   let tempValue = $derived(value);
   let inputRef: HTMLInputElement | undefined = $state();
   let isSaving = $state(false);
-  
+
   // Update temp value when entering edit mode
   $effect(() => {
     if (isEditing) {
@@ -32,10 +32,10 @@
 
   async function startEditing(e?: Event) {
     if (isSaving) return;
-    
+
     // Prevent event bubbling if triggered by click
     e?.stopPropagation();
-    
+
     tempValue = value;
     isEditing = true;
     await tick();
@@ -45,12 +45,12 @@
 
   async function save() {
     if (isSaving) return;
-    
+
     if (tempValue === value) {
       isEditing = false;
       return;
     }
-    
+
     isSaving = true;
     try {
       await onSave(tempValue);
@@ -106,8 +106,9 @@
       <input
         bind:this={inputRef}
         bind:value={tempValue}
-        class="w-full bg-background text-foreground px-2 py-1 text-sm border border-primary rounded outline-none ring-1 ring-primary/20 pr-14"
+        class="min-w-0 w-full bg-background text-foreground px-2 py-1 text-sm border border-primary rounded outline-none ring-1 ring-primary/20 pr-14"
         {placeholder}
+        aria-label={label}
         disabled={isSaving}
         onkeydown={handleKeydown}
         onblur={handleBlur}
@@ -115,7 +116,7 @@
       />
       <!-- Actions overlay inside input -->
       <div class="editable-cell-actions absolute right-1 flex items-center gap-0.5 bg-background/90 rounded border border-border shadow-sm">
-        <button 
+        <button
             type="button"
             class="p-1 hover:bg-primary/20 hover:text-primary text-foreground-secondary rounded"
             onclick={save}
@@ -124,7 +125,7 @@
         >
             <Check class="w-3 h-3" />
         </button>
-        <button 
+        <button
             type="button"
             class="p-1 hover:bg-danger/20 hover:text-danger text-foreground-secondary rounded"
             onclick={cancel}
@@ -137,19 +138,19 @@
     </div>
   {:else}
     <!-- View Mode -->
-    <div 
-        role="button" 
+    <div
+        role="button"
         tabindex="0"
-        class="w-full min-h-[28px] px-2 py-1 -ml-2 rounded cursor-text border border-transparent hover:border-border-strong hover:bg-background-elevated/30 flex items-center transition-all group-hover:border-border-subtle"
+        class="w-full min-h-6 px-2 py-0.5 -ml-2 rounded cursor-text border border-transparent hover:border-border-strong hover:bg-background-elevated/30 flex items-center transition-all group-hover:border-border-subtle"
         onclick={startEditing}
         onkeydown={(e) => e.key === 'Enter' && startEditing(e)}
-        title="Click to edit"
-        aria-label={`Edit ${label}`}
+        title={value || label}
+        aria-label={`Edit ${label} · ${value || placeholder}`}
     >
       <span class="truncate block w-full whitespace-nowrap overflow-hidden text-ellipsis">
         {value || placeholder}
       </span>
-      <span class="ml-2 text-foreground-secondary opacity-0 group-hover:opacity-50 transition-opacity shrink-0">
+      <span class="absolute right-1 rounded bg-card p-0.5 text-foreground-secondary opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
          <Pencil class="w-3 h-3" />
       </span>
     </div>

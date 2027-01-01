@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { Dialog } from '$lib/components/ui/shadcn/dialog';
   import { Button } from '$lib/components/ui/shadcn/button';
+  import { Fingerprint, Download } from 'lucide-svelte';
   import { Label } from '$lib/components/ui/shadcn/label';
   import { vaultStore } from '$lib/stores/vault';
   import { updates } from '$lib/stores/updates';
@@ -35,24 +37,15 @@
   }
 </script>
 
-  {#if open}
-  <!-- svelte-ignore a11y_click_events_have_key_events -->
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onclick={onClose} role="button" tabindex="-1">
-    <!-- svelte-ignore a11y_click_events_have_key_events -->
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <!-- svelte-ignore a11y_interactive_supports_focus -->
-    <div class="bg-card rounded-lg shadow-xl max-w-md max-h-[90vh] overflow-y-auto w-full p-6 space-y-6" onclick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-      <!-- Header -->
-      <div class="space-y-2">
-        <h2 class="text-2xl font-bold">Settings</h2>
-        <p class="text-sm text-muted-foreground">Configure vault preferences</p>
-      </div>
-
+{#if open}
+  <Dialog title="Settings" {onClose} dismissOnBackdrop>
+    <div class="space-y-5">
       <!-- Biometric Settings Section -->
       <div class="space-y-4">
         <div class="space-y-2">
-          <h3 class="text-lg font-semibold">Windows Hello</h3>
+          <h3 class="flex items-center gap-2 font-semibold">
+            <Fingerprint class="size-5 text-primary" /> Windows Hello
+          </h3>
           <p class="text-sm text-muted-foreground">
             {getBiometricStatusText()}
           </p>
@@ -60,7 +53,7 @@
 
         {#if biometricAvailable}
           <div class="flex items-center justify-between p-4 bg-muted/50 rounded-lg">
-            <div class="space-y-1 flex-1">
+            <div class="space-y-1 flex-1 pr-3">
               <Label className="text-sm font-medium">Enable Windows Hello</Label>
               <p class="text-xs text-muted-foreground">
                 Use biometric authentication to unlock the vault
@@ -68,7 +61,7 @@
             </div>
             <button
               onclick={handleToggleBiometric}
-              class={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+              class={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
                 $vaultStore.biometricEnabled
                   ? 'bg-primary'
                   : 'bg-muted-foreground/20'
@@ -109,11 +102,13 @@
 
       <section class="space-y-3 border-t pt-4" aria-labelledby="updates-heading">
         <div class="flex items-center justify-between">
-          <h3 id="updates-heading" class="text-lg font-semibold">Software updates</h3>
+          <h3 id="updates-heading" class="flex items-center gap-2 font-semibold">
+            <Download class="size-5 text-primary" /> Software updates
+          </h3>
           <span class="text-sm text-muted-foreground">v{__APP_VERSION__}</span>
         </div>
         <label class="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={$updates.automatic}
+          <input class="size-4" type="checkbox" checked={$updates.automatic}
             onchange={(event) => updates.setAutomatic(event.currentTarget.checked)} />
           Check GitHub Releases on startup
         </label>
@@ -146,5 +141,5 @@
         </Button>
       </div>
     </div>
-  </div>
+  </Dialog>
 {/if}

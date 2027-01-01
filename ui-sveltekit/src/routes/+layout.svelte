@@ -1,6 +1,6 @@
 <script lang="ts">
   import '../lib/css/app.css';
-  import favicon from '$lib/assets/favicon.svg';
+  import favicon from '$lib/assets/vult.png';
   import { onMount, onDestroy } from 'svelte';
   import { vaultStore } from '$lib/stores/vault';
   import { themeStore } from '$lib/stores/theme';
@@ -13,12 +13,11 @@
 
   // Initialize vault state and theme on app load
   onMount(async () => {
+    themeStore.init();
     updates.start();
     await vaultStore.initialize();
     // Initialize activity tracking after vault initialization
     await activityTracker.init();
-    // Initialize theme
-    themeStore.init();
   });
 
   // Cleanup activity tracking on app unmount
