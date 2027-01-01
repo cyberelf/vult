@@ -1,6 +1,6 @@
 [package]
 name = "vult"
-version = "0.2.5"
+version = "0.2.6"
 edition = "2021"
 description = "Secure API key vault with PIN authentication and AES-256-GCM encryption"
 license = "MIT"
@@ -48,8 +48,9 @@ blake3 = "1.5"
 subtle = "2.6"
 
 # GUI dependencies (optional, for vult-gui binary)
-tauri = { version = "^2.10", features = ["devtools"], optional = true }
+tauri = { version = "2.12", features = ["devtools"], optional = true }
 tauri-plugin-shell = { version = "2", optional = true }
+tauri-plugin-updater = { version = "2.14.1", optional = true }
 raw-window-handle = { version = "0.6", optional = true }
 
 # CLI dependencies (optional, for vult binary)
@@ -81,7 +82,7 @@ default = ["gui", "cli"]
 # GUI feature - enables Tauri desktop application
 # Includes web-based frontend with Tauri IPC commands
 # On Windows, automatically enables Windows Hello biometric support
-gui = ["dep:tauri", "dep:tauri-plugin-shell", "dep:tauri-build", "custom-protocol", "windows-biometric", "dep:raw-window-handle"]
+gui = ["dep:tauri", "dep:tauri-plugin-shell", "dep:tauri-plugin-updater", "dep:tauri-build", "custom-protocol", "windows-biometric", "dep:raw-window-handle"]
 
 # CLI feature - enables command-line interface
 # Provides interactive terminal-based vault management
@@ -102,6 +103,7 @@ windows-biometric = ["dep:windows", "dep:windows-future"]
 dev = ["gui", "cli"]
 
 [dev-dependencies]
+tauri = { version = "2.12", default-features = false, features = ["test"] }
 proptest = "1.6"
 tempfile = "3.25.0"
 test-case = "3.3"

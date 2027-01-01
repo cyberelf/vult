@@ -6,11 +6,14 @@
   import { themeStore } from '$lib/stores/theme';
   import Toast from '$lib/components/ui/toast/Toast.svelte';
   import { activityTracker } from '$lib/services/activity';
+  import { updates } from '$lib/stores/updates';
+  import UpdateDialog from '$lib/components/modals/UpdateDialog.svelte';
 
   let { children } = $props();
 
   // Initialize vault state and theme on app load
   onMount(async () => {
+    updates.start();
     await vaultStore.initialize();
     // Initialize activity tracking after vault initialization
     await activityTracker.init();
@@ -36,6 +39,7 @@
     {@render children()}
   </div>
   <Toast />
+  <UpdateDialog />
 </div>
 
 <style>

@@ -2,6 +2,7 @@
   import { Button } from '$lib/components/ui/shadcn/button';
   import { Label } from '$lib/components/ui/shadcn/label';
   import { vaultStore } from '$lib/stores/vault';
+  import { updates } from '$lib/stores/updates';
 
   interface Props {
     open: boolean;
@@ -41,7 +42,7 @@
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <!-- svelte-ignore a11y_interactive_supports_focus -->
-    <div class="bg-card rounded-lg shadow-xl max-w-md w-full p-6 space-y-6" onclick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+    <div class="bg-card rounded-lg shadow-xl max-w-md max-h-[90vh] overflow-y-auto w-full p-6 space-y-6" onclick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
       <!-- Header -->
       <div class="space-y-2">
         <h2 class="text-2xl font-bold">Settings</h2>
@@ -105,6 +106,38 @@
           </div>
         {/if}
       </div>
+
+      <section class="space-y-3 border-t pt-4" aria-labelledby="updates-heading">
+        <div class="flex items-center justify-between">
+          <h3 id="updates-heading" class="text-lg font-semibold">Software updates</h3>
+          <span class="text-sm text-muted-foreground">v{__APP_VERSION__}</span>
+        </div>
+        <label class="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={$updates.automatic}
+            onchange={(event) => updates.setAutomatic(event.currentTarget.checked)} />
+          Check GitHub Releases on startup
+        </label>
+        <div class="text-sm text-muted-foreground" role="status">
+          {#if $updates.error}
+            <p class="text-red-700 dark:text-red-300">{$updates.error}</p>
+          {:else if $updates.status === 'current'}
+            Vult is up to date.
+          {:else if $updates.offer}
+            Vult v{$updates.offer.version} is available.
+          {:else}
+            Vult will ask before downloading and installing an update.
+          {/if}
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" onclick={updates.check}
+            disabled={$updates.status === 'checking' || $updates.status === 'installing'}>
+            {$updates.status === 'checking' ? 'Checking…' : 'Check for updates'}
+          </Button>
+          {#if $updates.status === 'available'}
+            <Button size="sm" variant="primary" onclick={updates.review}>Review update</Button>
+          {/if}
+        </div>
+      </section>
 
       <!-- Actions -->
       <div class="flex justify-end gap-3 pt-4 border-t">

@@ -15,9 +15,31 @@ import type {
   ListApiKeysResult,
   IsInitializedResult,
   CommandResponse,
+  UpdateInfo,
   BiometricAvailability,
   UnlockBiometricArgs,
 } from '$lib/types';
+
+async function updaterCommand<T>(command: string, args?: { version: string }): Promise<T> {
+  try {
+    const result = await invoke<CommandResponse<T>>(command, args);
+    if (!result.success || result.data == null) {
+      throw new Error(result.error || 'Update failed. Please try again.');
+    }
+    return result.data;
+  } catch (error) {
+    if (error instanceof Error) throw error;
+    throw new Error(typeof error === 'string' ? error : 'Update failed. Please try again.');
+  }
+}
+
+export function checkAppUpdate(): Promise<UpdateInfo> {
+  return updaterCommand('check_app_update');
+}
+
+export function installAppUpdate(version: string): Promise<boolean> {
+  return updaterCommand('install_app_update', { version });
+}
 
 /**
  * Initializes a new vault with the given PIN.

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.6] - 2027-01-01
+
+### Added
+- Check GitHub Releases on startup and from Settings. Review changes, defer, or confirm installation and restart.
+- Verify updates against the built-in public key and signed version. Windows MSI and NSIS installations use separate release assets.
+- Build signed Windows manifests using the project release script. Existing installations need one manual upgrade.
+
 ## [0.2.5] - 2027-01-01
 
 ### Fixed

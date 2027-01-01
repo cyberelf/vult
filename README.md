@@ -123,6 +123,14 @@ Vult provides two interfaces: a GUI (desktop app) and a CLI (command-line).
 2. Create a PIN (minimum 6 characters)
 3. **Important**: Remember your PIN - there is no recovery mechanism!
 
+#### Updating the desktop app
+
+Vult checks the [latest stable GitHub release](https://github.com/cyberelf/vult/releases/latest) on startup. After unlocking, select **Review update** to see what changed. **Later** hides the notice for this session. **Install and restart** downloads the package, checks its signature and version, then locks the vault and starts the installer. Windows may ask for administrator approval.
+
+Use **Settings → Software updates** to disable startup checks or check manually. Only release metadata is requested during a check. Vult sends no keys, PINs or vault data. If GitHub is unreachable, you can still use the vault.
+
+On v0.2.5 or earlier, manually install a release with the updater once. Keep the same Windows installer type (MSI or EXE). The current release tooling supplies Windows x64 updates. See [Publishing desktop updates](docs/desktop-updates.md) for the signing and release process.
+
 #### Adding API Keys
 1. Click "+ Add Key"
 2. Fill in the required fields:

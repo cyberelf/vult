@@ -22,6 +22,11 @@ Cargo.lock
 # Cargo credentials
 .cargo/credentials
 
+# Keep updater signing credentials out of source control.
+*.key.dpapi
+*.key.dpapi.pub
+vult-updater.key
+
 # IDEs and editors
 .vscode/
 .idea/

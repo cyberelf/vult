@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use vult::clipboard::ClipboardManager;
-use vult::gui::{commands, AuthManager};
+use vult::gui::{commands, updates, AuthManager};
 use vult::services::VaultManager;
 
 /// Get the default vault database path.
@@ -67,9 +67,13 @@ async fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::PendingUpdate::default())
         .manage(auth_manager)
         .manage(clipboard_manager)
         .invoke_handler(tauri::generate_handler![
+            updates::check_app_update,
+            updates::install_app_update,
             commands::init_vault,
             commands::unlock_vault,
             commands::lock_vault,

@@ -5,6 +5,8 @@
   "platforms": ["linux", "macOS", "windows"],
   "windows": ["main"],
   "permissions": [
+    "allow-vault-commands",
+    "allow-app-updates",
     "core:window:allow-start-dragging",
     "core:window:allow-maximize",
     "core:window:allow-minimize",

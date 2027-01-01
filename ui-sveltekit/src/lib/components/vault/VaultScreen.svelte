@@ -1,5 +1,6 @@
 <script lang="ts">
   import { vaultStore } from '$lib/stores/vault';
+  import { updates } from '$lib/stores/updates';
   import { Button } from '$lib/components/ui/shadcn/button';
   import { Lock, Tag, Settings } from 'lucide-svelte';
   import SearchBar from './SearchBar.svelte';
@@ -57,6 +58,14 @@
       </Button>
     </div>
   </header>
+
+  {#if $updates.status === 'available' && !$updates.dismissed}
+    <div class="flex flex-wrap items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3" role="status">
+      <span class="flex-1 text-sm font-medium">Vult v{$updates.offer?.version} is available</span>
+      <Button size="sm" variant="ghost" onclick={updates.dismiss}>Later</Button>
+      <Button size="sm" variant="primary" onclick={updates.review}>Review update</Button>
+    </div>
+  {/if}
 
   <!-- Search Bar -->
   <SearchBar />

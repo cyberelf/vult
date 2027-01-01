@@ -1,17 +1,15 @@
-# Vult v0.2.5
+# Vult v0.2.6
 
-## Saving keys
+## Desktop updates from GitHub Releases
 
-- Different apps can now use the same key name. For example, GitHub and GitLab can each have a key called `token`.
-- If an app already has a key with that name, Vult explains the conflict in the dialog. Change either name and save again without re-entering the secret, URL or description.
-- An empty app name and an omitted app name count as the same app. Closing the dialog discards the draft.
+Vult checks for a new stable release when you start the app. After unlocking, select **Review update** to read the release notes. Choose **Later** to keep working, or **Install and restart** to download the update. Vult verifies the signed package and version before locking the vault and running the installer.
 
-## Before upgrading
+In **Settings → Software updates**, you can check manually or turn off startup checks. You can still use the vault offline.
 
-**Update all clients that open the same vault.** On first open, Vult upgrades the database to schema v3. Earlier versions cannot open the upgraded file.
+## Upgrading from v0.2.5 or earlier
 
-Vult saves a backup beside the database before migration, using a name such as `vault.db.<timestamp>.bak`. Keep it secure. If you need to return to an earlier version, use a copy of that backup. It contains only the data saved before the upgrade.
+Install this version manually once. Choose the same installer type you used previously. Future updates will select the matching installer automatically. The Windows x64 release includes MSI and NSIS installers, SHA-256 checksums and a signed-update manifest with signatures for both packages.
 
-## Windows x64 downloads
+If you are upgrading from v0.2.4 or earlier, update all clients sharing the same vault. On first open, Vult saves a backup beside the database and upgrades the schema to v3. Earlier clients cannot open a v3 vault.
 
-Choose one installer. Use [the EXE installer](https://github.com/cyberelf/vult/releases/download/v0.2.5/Vult_0.2.5_x64-setup.exe) for a standard installation or [the MSI package](https://github.com/cyberelf/vult/releases/download/v0.2.5/Vult_0.2.5_x64_en-US.msi) for Windows Installer deployments. [SHA256SUMS.txt](https://github.com/cyberelf/vult/releases/download/v0.2.5/SHA256SUMS.txt) lists the checksums for both files.
+The Tauri signatures verify in-app updates. Windows may show an unknown publisher prompt because the installers do not carry an Authenticode signature.

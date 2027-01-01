@@ -21,6 +21,12 @@ export interface CommandResponse<T> {
   error: string | null;
 }
 
+/** Matches UpdateInfo in src/gui/updates.rs. A null version means no newer build. */
+export interface UpdateInfo {
+  version: string | null;
+  notes: string | null;
+}
+
 /**
  * Represents an API key stored in the vault.
  * Matches the Rust ApiKey struct from src/commands.rs

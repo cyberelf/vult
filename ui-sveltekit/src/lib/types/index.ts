@@ -15,6 +15,7 @@ export type {
   ListApiKeysResult,
   IsInitializedResult,
   CommandResponse,
+  UpdateInfo,
   TauriError,
   CommandResult,
   ScreenState,

@@ -1,0 +1,15 @@
+[[permission]]
+identifier = "allow-vault-commands"
+description = "Allow the local main window to use the existing Vult commands."
+commands.allow = [
+  "init_vault", "unlock_vault", "lock_vault", "get_auth_state", "is_initialized",
+  "change_pin", "check_biometric_available", "enable_biometric_storage",
+  "disable_biometric_storage", "is_biometric_storage_enabled", "unlock_with_biometric",
+  "create_api_key", "get_api_key", "list_api_keys", "search_api_keys",
+  "update_api_key", "delete_api_key", "copy_to_clipboard", "update_activity", "check_auto_lock"
+]
+
+[[permission]]
+identifier = "allow-app-updates"
+description = "Check the fixed Vult feed and install only the version offered by Rust."
+commands.allow = ["check_app_update", "install_app_update"]

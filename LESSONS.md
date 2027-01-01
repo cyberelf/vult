@@ -2,6 +2,14 @@
 
 This file documents important bugs, mistakes, and lessons learned during development to prevent similar issues in the future.
 
+## 2027-01-01 · Updater signing toolchain
+
+Generate and test a new signing identity with the same project-local Tauri CLI used for signing. A key generated with the system CLI 2.10.0 failed to sign with the project CLI 2.13.1. Test a small file after DPAPI storage before embedding a public key. Once published, preserve the signing identity across releases.
+
+## 2027-01-01 · Tauri frontend working directory
+
+The project-local Tauri CLI resolves `ui-sveltekit` before running `beforeBuildCommand`. Use `npm run build` there. Adding a relative `--prefix ui-sveltekit` again makes npm look for a nested folder.
+
 ## 2026-02-04: Integer Overflow Bug in Auto-Lock Feature
 
 ### The Bug

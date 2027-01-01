@@ -8,5 +8,6 @@
 
 mod auth_manager;
 pub mod commands;
+pub mod updates;
 
 pub use auth_manager::{AuthError, AuthManager, Result, SessionState};
