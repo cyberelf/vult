@@ -106,9 +106,27 @@ pub struct UpdateApiKey {
     pub id: String,
     pub app_name: Option<String>,
     pub key_name: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "metadata_patch",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub api_url: Option<Option<String>>,
+    #[serde(
+        default,
+        deserialize_with = "metadata_patch",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub description: Option<Option<String>>,
     pub key_value: Option<String>,
+}
+
+// Missing fields use the default (keep). Explicit JSON null clears the field.
+fn metadata_patch<'de, D>(deserializer: D) -> std::result::Result<Option<Option<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Option::<String>::deserialize(deserializer).map(Some)
 }
 
 /// Database row for encrypted API key storage
@@ -207,6 +225,20 @@ impl VaultDb {
     /// Build v3 directly so v1 rows never pass through v2's global name constraint.
     async fn run_migration(&self, from_version: i64, existing: bool) -> Result<()> {
         let mut tx = self.pool.begin().await?;
+        if let Err(error) = Self::apply_migration(&mut tx, from_version, existing).await {
+            // Drop only queues rollback. Release schema locks before a caller can retry.
+            tx.rollback().await?;
+            return Err(error);
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn apply_migration(
+        tx: &mut sqlx::SqliteConnection,
+        from_version: i64,
+        existing: bool,
+    ) -> Result<()> {
         sqlx::query("DROP TABLE IF EXISTS api_keys_new")
             .execute(&mut *tx)
             .await?;
@@ -262,7 +294,6 @@ impl VaultDb {
             .bind(Utc::now().timestamp())
             .execute(&mut *tx)
             .await?;
-        tx.commit().await?;
         Ok(())
     }
 
@@ -792,6 +823,21 @@ impl VaultDb {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn metadata_patch_distinguishes_omitted_cleared_and_replaced_fields() {
+        let patch: UpdateApiKey =
+            serde_json::from_str(r#"{"id":"1","api_url":null,"description":"updated"}"#).unwrap();
+        assert_eq!(patch.api_url, Some(None));
+        assert_eq!(patch.description, Some(Some("updated".into())));
+        assert!(patch.key_value.is_none());
+
+        let rename: UpdateApiKey =
+            serde_json::from_str(r#"{"id":"1","key_name":"new name"}"#).unwrap();
+        assert!(rename.api_url.is_none() && rename.description.is_none());
+        let json = serde_json::to_value(rename).unwrap();
+        assert!(json.get("api_url").is_none() && json.get("description").is_none());
+    }
 
     async fn setup_test_db() -> VaultDb {
         VaultDb::new("sqlite::memory:").await.unwrap()
@@ -1453,9 +1499,18 @@ mod tests {
         .execute(&db.pool)
         .await
         .unwrap();
-        assert!(db.migrate().await.is_err());
+        assert!(matches!(
+            db.migrate().await,
+            Err(DbError::Database(sqlx::Error::Database(err))) if err.is_unique_violation()
+        ));
         assert_eq!(db.get_schema_version().await.unwrap(), 2);
         assert_eq!(db.count().await.unwrap(), 2);
+        let rows: Vec<(String, Vec<u8>)> =
+            sqlx::query_as("SELECT id, encrypted_key_value FROM api_keys ORDER BY id")
+                .fetch_all(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!(rows, vec![("1".into(), vec![1]), ("2".into(), vec![4])]);
     }
 
     #[tokio::test]

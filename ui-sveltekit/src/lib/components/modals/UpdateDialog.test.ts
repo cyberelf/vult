@@ -29,7 +29,7 @@ describe('Settings updates', () => {
     render(SettingsModal, { open: true, onClose: vi.fn() });
     render(UpdateDialog);
     await fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
-    await fireEvent.click(await screen.findByRole('button', { name: 'Review update' }));
+    expect(await screen.findByRole('dialog', { name: 'Update to Vult v1.0.0' })).toBeTruthy();
     expect(screen.getByText('<strong>Untrusted notes</strong>').children.length).toBe(0);
     await fireEvent.click(screen.getByRole('button', { name: 'Later' }));
     expect(invoke).toHaveBeenCalledOnce();

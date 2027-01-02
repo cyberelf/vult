@@ -5,6 +5,7 @@
   import AppHeader from '$lib/components/ui/AppHeader.svelte';
   import safe from '$lib/assets/safe.png';
   import { currentScreen, isLoading } from '$lib/stores/vault';
+  import { updates } from '$lib/stores/updates';
 </script>
 
 {#if $currentScreen === 'vault'}
@@ -26,6 +27,12 @@
             <SetupScreen />
           {:else}
             <UnlockScreen />
+          {/if}
+          {#if $updates.status === 'available' && !$updates.dismissed}
+            <p role="status" class="mt-5 rounded-lg bg-accent px-3 py-2 text-center text-sm text-accent-foreground">
+              Vult v{$updates.offer?.version} is available.
+              {$currentScreen === 'setup' ? 'Finish setup' : 'Unlock'} to review the update.
+            </p>
           {/if}
         </div>
       </div>

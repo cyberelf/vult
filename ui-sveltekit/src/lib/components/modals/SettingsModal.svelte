@@ -13,6 +13,11 @@
 
   let { open = $bindable(false), onClose }: Props = $props();
 
+  async function checkForUpdates() {
+    await updates.check();
+    if (open) updates.review();
+  }
+
   const biometricAvailable = $derived(
     $vaultStore.biometricAvailability === 'available'
   );
@@ -110,7 +115,7 @@
         <label class="flex items-center gap-2 text-sm">
           <input class="size-4" type="checkbox" checked={$updates.automatic}
             onchange={(event) => updates.setAutomatic(event.currentTarget.checked)} />
-          Check GitHub Releases on startup
+          Check GitHub Releases at startup and every 6 hours
         </label>
         <div class="text-sm text-muted-foreground" role="status">
           {#if $updates.error}
@@ -124,7 +129,7 @@
           {/if}
         </div>
         <div class="flex flex-wrap gap-2">
-          <Button size="sm" variant="secondary" onclick={updates.check}
+          <Button size="sm" variant="secondary" onclick={checkForUpdates}
             disabled={$updates.status === 'checking' || $updates.status === 'installing'}>
             {$updates.status === 'checking' ? 'Checking…' : 'Check for updates'}
           </Button>

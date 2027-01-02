@@ -23,6 +23,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 use crate::crypto::EncryptedData;
 use crate::database::VaultDb;
@@ -163,9 +164,7 @@ impl KeyService {
         api_url: Option<&str>,
         description: Option<&str>,
     ) -> Result<String> {
-        self.require_unlocked().await?;
-
-        let master_key = self.auth.get_vault_key().await?;
+        let master_key = self.auth.write_session().await?;
         let app_name_str = app_name.unwrap_or("");
 
         // Encrypt with per-key encryption
@@ -200,6 +199,20 @@ impl KeyService {
         .map_err(|e| key_write_error(e, app_name, key_name))?;
 
         Ok(id)
+    }
+
+    /// Resolve a composite name for editing or deleting without retrieving a secret.
+    pub async fn id_by_name(&self, app_name: &str, key_name: &str) -> Result<String> {
+        self.require_unlocked().await?;
+        sqlx::query_scalar(
+            "SELECT id FROM api_keys
+             WHERE (app_name = ?1 OR (app_name IS NULL AND ?1 = '')) AND key_name = ?2",
+        )
+        .bind(app_name)
+        .bind(key_name)
+        .fetch_optional(&self.db.pool)
+        .await?
+        .ok_or_else(|| VaultError::key_not_found(app_name, key_name))
     }
 
     /// Gets an API key with its decrypted value.
@@ -416,91 +429,88 @@ impl KeyService {
     /// Only provided fields are updated. If `key_value` is provided,
     /// or if `app_name`/`key_name` changes, the key will be re-encrypted.
     pub async fn update(&self, id: &str, request: UpdateKeyRequest) -> Result<()> {
-        self.require_unlocked().await?;
+        let replacement = request.key_value.map(Zeroizing::new);
+        let session = self.auth.write_session().await?;
+        if replacement
+            .as_ref()
+            .is_some_and(|value| value.trim().is_empty())
+        {
+            return Err(VaultError::InvalidInput("API key cannot be blank".into()));
+        }
 
-        // First, get the existing key
-        let existing = self.get_by_id(id).await?;
-
+        // Reserve the write before reading names. Concurrent edits must use the
+        // committed encryption context, even when both edit different fields.
+        let mut tx = self.db.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let row = sqlx::query(
+            "SELECT app_name, key_name, api_url, description FROM api_keys WHERE id = ?",
+        )
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| VaultError::NotFound(id.to_string()))?;
+        let old_app: Option<String> = row.try_get("app_name")?;
+        let old_name: String = row.try_get("key_name")?;
+        let app = request.app_name.as_ref().unwrap_or(&old_app).as_deref();
+        let name = request.key_name.as_deref().unwrap_or(&old_name);
+        let url = request.api_url.unwrap_or(row.try_get("api_url")?);
+        let description = request.description.unwrap_or(row.try_get("description")?);
+        let renamed = app != old_app.as_deref() || name != old_name;
         let now = Utc::now().timestamp();
 
-        // Determine new values (None = keep existing, Some(value) = update)
-        let new_app_name = match request.app_name {
-            None => existing.app_name.clone(),
-            Some(val) => val,
-        };
-        let new_key_name = request.key_name.unwrap_or(existing.key_name.clone());
-        let new_api_url = match request.api_url {
-            None => existing.api_url.clone(),
-            Some(val) => val,
-        };
-        let new_description = match request.description {
-            None => existing.description.clone(),
-            Some(val) => val,
-        };
-
-        // Check if app_name or key_name changed (requires re-encryption)
-        let app_changed = new_app_name != existing.app_name;
-        let key_changed = new_key_name != existing.key_name;
-
-        // Re-encrypt if key_value changed OR if app_name/key_name changed
-        let needs_reencrypt = request.key_value.is_some() || app_changed || key_changed;
-
-        if needs_reencrypt {
-            // Use the new value if provided, otherwise use existing decrypted value
-            let value_to_encrypt = if let Some(new_value) = request.key_value {
-                new_value
-            } else {
-                existing.key_value
-            };
-
-            let master_key = self.auth.get_vault_key().await?;
-            let (encrypted, salt) = self.crypto.encrypt_api_key(
-                &value_to_encrypt,
-                &master_key,
-                new_app_name.as_deref().unwrap_or(""),
-                &new_key_name,
-            )?;
+        if replacement.is_some() || renamed {
+            let (encrypted, salt) = {
+                let value = match replacement {
+                    Some(value) => value,
+                    None => {
+                        let (ciphertext, nonce, salt): (Vec<u8>, Vec<u8>, Vec<u8>) =
+                            sqlx::query_as("SELECT encrypted_key_value, nonce, key_salt FROM api_keys WHERE id = ?")
+                                .bind(id)
+                                .fetch_one(&mut *tx)
+                                .await?;
+                        let salt = salt.as_slice().try_into().map_err(|_| {
+                            VaultError::Decryption("Invalid key salt length".into())
+                        })?;
+                        Zeroizing::new(self.crypto.decrypt_api_key(
+                            &EncryptedData { ciphertext, nonce },
+                            &session,
+                            old_app.as_deref().unwrap_or_default(),
+                            &old_name,
+                            salt,
+                        )?)
+                    }
+                };
+                self.crypto
+                    .encrypt_api_key(&value, &session, app.unwrap_or_default(), name)?
+            }; // Drop the temporary plaintext before the SQL write, including on error.
 
             sqlx::query(
-                r#"
-                UPDATE api_keys
-                SET app_name = ?1, key_name = ?2, api_url = ?3, description = ?4,
-                    encrypted_key_value = ?5, nonce = ?6, key_salt = ?7, updated_at = ?8
-                WHERE id = ?9
-                "#,
+                "UPDATE api_keys SET app_name = ?, key_name = ?, api_url = ?, description = ?,
+                 encrypted_key_value = ?, nonce = ?, key_salt = ?, updated_at = ? WHERE id = ?",
             )
-            .bind(&new_app_name)
-            .bind(&new_key_name)
-            .bind(&new_api_url)
-            .bind(&new_description)
+            .bind(app)
+            .bind(name)
+            .bind(&url)
+            .bind(&description)
             .bind(&encrypted.ciphertext)
             .bind(&encrypted.nonce)
             .bind(&salt[..])
             .bind(now)
             .bind(id)
-            .execute(&self.db.pool)
+            .execute(&mut *tx)
             .await
-            .map_err(|e| key_write_error(e, new_app_name.as_deref(), &new_key_name))?;
+            .map_err(|e| key_write_error(e, app, name))?;
         } else {
-            // Update metadata only (no encryption context changes)
             sqlx::query(
-                r#"
-                UPDATE api_keys
-                SET app_name = ?1, key_name = ?2, api_url = ?3, description = ?4, updated_at = ?5
-                WHERE id = ?6
-                "#,
+                "UPDATE api_keys SET api_url = ?, description = ?, updated_at = ? WHERE id = ?",
             )
-            .bind(&new_app_name)
-            .bind(&new_key_name)
-            .bind(&new_api_url)
-            .bind(&new_description)
+            .bind(&url)
+            .bind(&description)
             .bind(now)
             .bind(id)
-            .execute(&self.db.pool)
-            .await
-            .map_err(|e| key_write_error(e, new_app_name.as_deref(), &new_key_name))?;
+            .execute(&mut *tx)
+            .await?;
         }
-
+        tx.commit().await?;
         Ok(())
     }
 
@@ -510,7 +520,7 @@ impl KeyService {
     ///
     /// The metadata of the deleted key for confirmation.
     pub async fn delete(&self, id: &str) -> Result<ApiKeyMetadata> {
-        self.require_unlocked().await?;
+        let _session = self.auth.write_session().await?;
 
         // First get the key metadata
         let row = sqlx::query(
@@ -548,11 +558,8 @@ impl KeyService {
 
     /// Deletes an API key by app_name and key_name.
     pub async fn delete_by_name(&self, app_name: &str, key_name: &str) -> Result<ApiKeyMetadata> {
-        self.require_unlocked().await?;
-
-        // First get the key
-        let key = self.get(app_name, key_name).await?;
-        self.delete(&key.id).await
+        let id = self.id_by_name(app_name, key_name).await?;
+        self.delete(&id).await
     }
 
     /// Counts total number of API keys.
@@ -1112,6 +1119,143 @@ mod tests {
 
         let result = service.update("non-existent-id", update).await;
         assert!(result.is_err());
+    }
+
+    async fn payload(service: &KeyService, id: &str) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+        sqlx::query_as("SELECT encrypted_key_value, nonce, key_salt FROM api_keys WHERE id = ?")
+            .bind(id)
+            .fetch_one(&service.db.pool)
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn only_rename_without_replacement_requires_a_readable_secret() {
+        let (service, _) = setup_test_services().await;
+        let id = service
+            .create(Some("old"), "token", "original", None, None)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE api_keys SET encrypted_key_value = X'00' WHERE id = ?")
+            .bind(&id)
+            .execute(&service.db.pool)
+            .await
+            .unwrap();
+        let before = payload(&service, &id).await;
+        assert_eq!(service.id_by_name("old", "token").await.unwrap(), id);
+        let metadata = UpdateKeyRequest {
+            app_name: Some(Some("old".into())),
+            key_name: Some("token".into()),
+            description: Some(Some("edited".into())),
+            api_url: Some(Some("https://example.org".into())),
+            ..Default::default()
+        };
+        service.update(&id, metadata).await.unwrap();
+        assert_eq!(payload(&service, &id).await, before);
+        let mut rename = UpdateKeyRequest {
+            app_name: Some(Some("new".into())),
+            description: Some(None),
+            ..Default::default()
+        };
+        assert!(matches!(
+            service.update(&id, rename.clone()).await,
+            Err(VaultError::Decryption(_))
+        ));
+        let row = service.list().await.unwrap().remove(0);
+        assert_eq!(row.app_name.as_deref(), Some("old"));
+        assert_eq!(row.description.as_deref(), Some("edited"));
+        assert_eq!(payload(&service, &id).await, before);
+        rename.key_value = Some("replacement".into());
+        service.update(&id, rename).await.unwrap();
+        let saved = service.get("new", "token").await.unwrap();
+        assert_eq!(saved.key_value, "replacement");
+        assert!(saved.description.is_none());
+        assert_eq!(saved.api_url.as_deref(), Some("https://example.org"));
+    }
+
+    #[tokio::test]
+    async fn lock_waits_for_an_admitted_edit_and_denies_later_writes() {
+        let (service, auth) = setup_test_services().await;
+        let id = service
+            .create(None, "token", "original", None, None)
+            .await
+            .unwrap();
+        // Occupy the pool so a real update pauses after admission, before SQL.
+        let mut held = Vec::new();
+        for _ in 0..service.db.pool.options().get_max_connections() {
+            held.push(service.db.pool.acquire().await.unwrap());
+        }
+        let edit = service.update(
+            &id,
+            UpdateKeyRequest {
+                description: Some(Some("admitted".into())),
+                ..Default::default()
+            },
+        );
+        tokio::pin!(edit);
+        tokio::select! {
+            biased;
+            _ = &mut edit => panic!("edit completed without a database connection"),
+            _ = std::future::ready(()) => {}
+        }
+        let lock = auth.lock();
+        tokio::pin!(lock);
+        tokio::select! {
+            biased;
+            _ = &mut lock => panic!("lock bypassed an admitted edit"),
+            _ = std::future::ready(()) => {}
+        }
+        let request = UpdateKeyRequest {
+            key_value: Some("changed".into()),
+            ..Default::default()
+        };
+        let later = service.update(&id, request);
+        tokio::pin!(later);
+        tokio::select! {
+            biased;
+            _ = &mut later => panic!("edit bypassed a waiting lock"),
+            _ = std::future::ready(()) => {}
+        }
+        drop(held);
+        edit.await.unwrap();
+        lock.await.unwrap();
+        assert!(matches!(later.await, Err(VaultError::Locked)));
+        auth.unlock("test-pin-123").await.unwrap();
+        let saved = service.get_by_id(&id).await.unwrap();
+        assert_eq!(saved.key_value, "original");
+        assert_eq!(saved.description.as_deref(), Some("admitted"));
+    }
+
+    #[tokio::test]
+    async fn pin_rotation_rolls_back_all_rows_on_a_late_failure() {
+        let (service, auth) = setup_test_services().await;
+        let id = service
+            .create(None, "token", "original", None, None)
+            .await
+            .unwrap();
+        let before = payload(&service, &id).await;
+        sqlx::query(
+            "CREATE TRIGGER reject_change BEFORE UPDATE ON vault_config
+                     BEGIN SELECT RAISE(ABORT, 'test abort'); END",
+        )
+        .execute(&service.db.pool)
+        .await
+        .unwrap();
+        assert!(auth
+            .change_pin("test-pin-123", "changed-pin")
+            .await
+            .is_err());
+        assert_eq!(payload(&service, &id).await, before);
+        sqlx::query("DROP TRIGGER reject_change")
+            .execute(&service.db.pool)
+            .await
+            .unwrap();
+        auth.change_pin("test-pin-123", "changed-pin")
+            .await
+            .unwrap();
+        auth.lock().await.unwrap();
+        auth.unlock("changed-pin").await.unwrap();
+        assert_eq!(service.get_by_id(&id).await.unwrap().key_value, "original");
     }
 
     // Test partial update - only description

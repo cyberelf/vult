@@ -7,7 +7,7 @@
   import SearchBar from './SearchBar.svelte';
   import KeyTable from './KeyTable.svelte';
   import EmptyState from './EmptyState.svelte';
-  import { uiStore, isKeyModalOpen, isViewKeyModalOpen, isDeleteModalOpen } from '$lib/stores/ui';
+  import { uiStore, inlineEditorCount, isModalOpen, isKeyModalOpen, isViewKeyModalOpen, isDeleteModalOpen } from '$lib/stores/ui';
   import KeyModal from '$lib/components/modals/KeyModal.svelte';
   import ViewKeyModal from '$lib/components/modals/ViewKeyModal.svelte';
   import DeleteModal from '$lib/components/modals/DeleteModal.svelte';
@@ -32,6 +32,15 @@
   }
 
   let settingsOpen = $state(false);
+
+  // Opening a dialog would blur an inline editor and trigger a save.
+  $effect(() => {
+    if (!$updates.automatic || $updates.status !== 'available' || $updates.dismissed || $updates.dialog) return;
+    if (settingsOpen || $isModalOpen || $vaultStore.loading || !$vaultStore.isUnlocked) return;
+    if ($inlineEditorCount > 0) return;
+    updates.review();
+  });
+
   onDestroy(uiStore.reset);
 </script>
 
@@ -60,7 +69,7 @@
     </Button>
   </div>
 
-  {#if $updates.status === 'available' && !$updates.dismissed}
+  {#if $updates.status === 'available' && !$updates.dismissed && !$updates.dialog}
     <div class="flex flex-wrap items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3" role="status">
       <span class="flex-1 text-sm font-medium">Vult v{$updates.offer?.version} is available</span>
       <Button size="sm" variant="ghost" onclick={updates.dismiss}>Later</Button>

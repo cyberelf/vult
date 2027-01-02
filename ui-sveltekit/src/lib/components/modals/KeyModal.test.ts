@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { uiStore } from '$lib/stores/ui';
 import { vaultStore } from '$lib/stores/vault';
+import type { ApiKey } from '$lib/types';
 import KeyModal from './KeyModal.svelte';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
@@ -11,6 +12,61 @@ describe('KeyModal save', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.mocked(invoke).mockReset();
+  });
+
+  const existing: ApiKey = {
+    id: 23, app_name: 'GitHub', key_name: 'token', key_value: 'masked',
+    api_url: 'https://example.org', description: 'old', created_at: '', updated_at: '',
+  };
+
+  it('allows renaming and clearing metadata without reading or sending the secret', async () => {
+    const close = vi.spyOn(uiStore, 'closeModal').mockImplementation(() => {});
+    vi.spyOn(uiStore, 'showToast').mockImplementation(() => {});
+    vi.spyOn(vaultStore, 'updateKey').mockImplementation(() => {});
+    vi.mocked(invoke).mockResolvedValueOnce({ success: true, data: existing });
+    render(KeyModal, { open: true, mode: 'edit', keyData: existing });
+    const secret = screen.getByLabelText('New API Key (Optional)') as HTMLInputElement;
+    expect(secret.value).toBe('');
+    expect(secret.required).toBe(false);
+    for (const [label, value] of Object.entries({
+      'App Name': 'Other', 'Key Name': 'renamed', 'API URL (Optional)': '', 'Description (Optional)': '',
+    })) {
+      await fireEvent.input(screen.getByLabelText(label), { target: { value } });
+    }
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('update_api_key', { input: {
+      id: '23', app_name: 'Other', key_name: 'renamed', api_url: null, description: null,
+    } });
+  });
+
+  it('keeps the draft after a rename conflict and sends only explicit replacements', async () => {
+    vi.mocked(invoke).mockRejectedValueOnce('duplicate_key').mockResolvedValueOnce({ success: true, data: existing });
+    vi.spyOn(uiStore, 'showToast').mockImplementation(() => {});
+    render(KeyModal, { open: true, mode: 'edit', keyData: existing });
+    const name = screen.getByLabelText('Key Name') as HTMLInputElement;
+    const secret = screen.getByLabelText('New API Key (Optional)');
+    await fireEvent.input(name, { target: { value: 'in-use' } });
+    await fireEvent.input(secret, { target: { value: '   ' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Change App Name or Key Name');
+    expect(name.value).toBe('in-use');
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('update_api_key', { input: { id: '23', key_name: 'in-use' } });
+    await fireEvent.input(name, { target: { value: 'token' } });
+    await fireEvent.input(secret, { target: { value: ' replacement ' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(invoke).toHaveBeenLastCalledWith('update_api_key', { input: { id: '23', key_value: ' replacement ' } });
+  });
+
+  it('still requires a nonblank secret when adding', async () => {
+    render(KeyModal, { open: true, mode: 'add' });
+    const secret = screen.getByLabelText('API Key') as HTMLInputElement;
+    expect(secret.required).toBe(true);
+    await fireEvent.input(screen.getByLabelText('Key Name'), { target: { value: 'token' } });
+    await fireEvent.input(secret, { target: { value: '   ' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('API key is required');
+    expect(invoke).not.toHaveBeenCalled();
   });
 
   it('keeps the entire draft on conflict and saves after changing only the app', async () => {

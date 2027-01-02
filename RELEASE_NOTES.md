@@ -1,16 +1,23 @@
-# Vult v0.2.7
+# Vult v0.2.8
 
-## Group keys by app
+## Edit a key without re-entering it
 
-Select **By app** next to the search box to group your keys. Each group shows a count and can be collapsed. Search opens matching groups. Keys without an app appear under **No app**. Choose **List** to go back. Vult remembers your view on this device.
+Leave **New API Key** blank to keep the current secret when changing an app, key name, URL or description. Enter a replacement only when rotating the key. You can also clear a URL or description.
 
-## Desktop improvements
+## Get notified about new versions
 
-- A new shield icon and vault illustration accompany a short introduction. The installed version is visible before and after unlocking.
-- The key list, search, settings and dialogs now adapt to narrow windows and both color themes.
-- Revealing a key leaves the clipboard unchanged. Use **Copy** when you want to copy it.
+Vult checks GitHub Releases at startup and every six hours by default. If a check fails, Vult retries when connectivity returns. While locked, Vult shows a notice. After unlocking or finishing an edit, you can review the release notes and decide whether to install.
 
-## Updating from v0.2.6
+Choose **Later** to silence reminders for that version until you quit Vult. **Settings → Software updates** lets you disable automatic checks or check manually.
+
+## Security and reliability
+
+- Changing a URL or description and replacing a key skip decryption of the old value. Renaming a key re-encrypts it under the new names and clears the temporary plaintext.
+- Concurrent edits and vault locking now follow a consistent order. A failed PIN change rolls back the database transaction.
+- If an older vault cannot migrate, Vult waits for rollback to finish before returning the error.
+- New [TLA+ models](https://github.com/cyberelf/vult/tree/v0.2.8/formal/tla) check key edits and the signed update workflow.
+
+## Updating from v0.2.6 or v0.2.7
 
 Open **Settings → Software updates → Check for updates**, then choose **Review update** and **Install and restart**. Vult verifies the signed package before running the matching installer. This version does not change the database schema.
 

@@ -202,7 +202,7 @@ export async function createApiKey(args: CreateApiKeyArgs): Promise<ApiKey> {
 
 /**
  * Updates an existing API key.
- * The key value is re-encrypted with the current vault key.
+ * Omitted fields keep their values. An empty URL or description clears that field.
  *
  * @param args - The key details including ID for updating
  * @returns The updated API key
@@ -220,42 +220,14 @@ export async function createApiKey(args: CreateApiKeyArgs): Promise<ApiKey> {
  */
 export async function updateApiKey(args: UpdateApiKeyArgs): Promise<ApiKey> {
   try {
-    // Construct the input object matching the Rust UpdateApiKey struct
-    const input = {
-      id: String(args.id),
-      app_name: args.appName || null,
-      key_name: args.keyName || null,
-      key_value: args.keyValue || null, // Optional, only if re-keying
-      api_url: args.apiUrl ? args.apiUrl : args.apiUrl === '' ? null : undefined, // Handle empty strings as null? Rust Option<Option<String>> vs Option<String>
-      description: args.description ? args.description : args.description === '' ? null : undefined,
-    };
-    
-    // Rust UpdateApiKey:
-    // pub api_url: Option<Option<String>>
-    // This allows: None (no change), Some(None) (clear), Some(Some("...")) (set)
-    // My construction above:
-    // If args.apiUrl is undefined -> api_url: undefined (omitted) -> None?
-    // In JS object, undefined keys are omitted. 
-    // However, if I want to set it, I need `api_url: Some(...)`.
-    // The frontend args are simplified.
-    // Logic:
-    // If `args.apiUrl` is passed, we update it.
-    // If `args.apiUrl` is undefined, we don't change it.
-    // If we want to CLEAR it, we might pass "" (empty string).
-    
-    // Simpler mapping for now:
-    const rustInput: any = {
-        id: String(args.id),
-    };
-    if (args.appName !== undefined) rustInput.app_name = args.appName;
-    if (args.keyName !== undefined) rustInput.key_name = args.keyName;
-    if (args.keyValue !== undefined) rustInput.key_value = args.keyValue;
-    if (args.apiUrl !== undefined) rustInput.api_url = args.apiUrl || null;
-    if (args.description !== undefined) rustInput.description = args.description || null;
+    const input: Record<string, string | null> = { id: String(args.id) };
+    if (args.appName !== undefined) input.app_name = args.appName;
+    if (args.keyName !== undefined) input.key_name = args.keyName;
+    if (args.keyValue?.trim()) input.key_value = args.keyValue;
+    if (args.apiUrl !== undefined) input.api_url = args.apiUrl || null;
+    if (args.description !== undefined) input.description = args.description || null;
 
-    const response = await invoke<CommandResponse<any>>('update_api_key', {
-      input: rustInput
-    });
+    const response = await invoke<CommandResponse<ApiKey>>('update_api_key', { input });
     if (!response.success || !response.data) {
       throw new Error(response.error || 'Failed to update API key');
     }

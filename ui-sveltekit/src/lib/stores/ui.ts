@@ -6,6 +6,9 @@
 import { writable, derived } from 'svelte/store';
 import type { ModalState, LoadingState } from '$lib/types';
 
+// A pending save can overlap with editing another cell.
+export const inlineEditorCount = writable(0);
+
 /**
  * UI state interface
  */

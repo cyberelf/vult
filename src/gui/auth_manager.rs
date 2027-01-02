@@ -233,6 +233,7 @@ impl AuthManager {
 
     /// Changes the PIN
     pub async fn change_pin(&self, old_pin: &str, new_pin: &str) -> Result<()> {
+        let _transition = self.begin_transition().await;
         self.vault
             .auth()
             .change_pin(old_pin, new_pin)

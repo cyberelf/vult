@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.8] - 2027-01-02
+
+### Added
+- Check GitHub Releases at startup, every six hours and on reconnect after a failed check. Show a notice while locked and offer the update after unlocking or finishing an edit.
+- Run [TLA+ checks for key edits and signed updates](formal/tla/README.md) alongside the existing auto-lock checks.
+
+### Security
+- Metadata edits and direct replacements skip decryption of the saved secret. Rename operations wipe temporary plaintext after re-encryption. CLI edits look up the record ID without loading the secret.
+- Serialize key edits with vault locking and commit PIN rotation as one database transaction.
+
+### Fixed
+- Editing a key's details now keeps the existing secret when the replacement field is blank. Clearing the URL or description also takes effect.
+- Wait for a failed migration to roll back before returning, so an immediate retry can read the original database.
+
 ## [0.2.7] - 2027-01-01
 
 ### Added

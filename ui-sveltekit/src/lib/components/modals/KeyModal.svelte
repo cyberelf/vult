@@ -37,9 +37,9 @@
   // Discard the draft on close, including the secret, even when reopening in add mode.
   $effect(() => {
     const initial = open && mode === 'edit' ? keyData : undefined;
-    appName = initial?.appName ?? '';
-    keyName = initial?.keyName ?? '';
-    apiUrl = initial?.apiUrl ?? '';
+    appName = initial?.appName ?? initial?.app_name ?? '';
+    keyName = initial?.keyName ?? initial?.key_name ?? '';
+    apiUrl = initial?.apiUrl ?? initial?.api_url ?? '';
     description = initial?.description ?? '';
     keyValue = '';
     showKey = false;
@@ -52,7 +52,7 @@
 
   function getErrorMessage(): string | null {
     if (!keyName.trim()) return 'Key name is required';
-    if (!keyValue.trim()) return 'API key is required';
+    if (mode === 'add' && !keyValue.trim()) return 'API key is required';
     return null;
   }
 
@@ -76,17 +76,20 @@
         });
         vaultStore.addKey(newKey);
         uiStore.showToast('API key added successfully', 'success');
-      } else if (mode === 'edit' && keyData) {
+      } else if (keyData) {
         const updatedKey = await tauri.updateApiKey({
           id: keyData.id,
-          appName,
-          keyName,
-          keyValue,
-          apiUrl: apiUrl || undefined,
-          description: description || undefined,
+          appName: appName !== (keyData.appName ?? keyData.app_name ?? '') ? appName : undefined,
+          keyName: keyName !== (keyData.keyName ?? keyData.key_name) ? keyName : undefined,
+          keyValue: keyValue.trim() ? keyValue : undefined,
+          apiUrl: apiUrl !== (keyData.apiUrl ?? keyData.api_url ?? '') ? apiUrl : undefined,
+          description: description !== (keyData.description ?? '') ? description : undefined,
         });
         vaultStore.updateKey(updatedKey);
         uiStore.showToast('API key updated successfully', 'success');
+      } else {
+        saveError = 'Key no longer available. Close this dialog and try again.';
+        return;
       }
 
       // Close modal and reset form
@@ -128,17 +131,17 @@
       </div>
 
       <div class="space-y-2">
-        <Label htmlFor="key-value">API Key</Label>
+        <Label htmlFor="key-value">{mode === 'add' ? 'API Key' : 'New API Key (Optional)'}</Label>
         <div class="relative">
           <Input
             id="key-value"
             type={showKey ? 'text' : 'password'}
             bind:value={keyValue}
-            placeholder="ghp_xxxxxxxxxxxx"
-            required
+            placeholder={mode === 'add' ? 'ghp_xxxxxxxxxxxx' : 'Leave blank to keep the current key'}
+            required={mode === 'add'}
             disabled={processing}
             autocomplete="new-password"
-            className={mode === 'add' ? 'pr-20 font-mono' : 'pr-11 font-mono'}
+            className={mode === 'add' ? 'pr-20 font-mono' : 'pr-11 font-mono placeholder:font-sans'}
           />
           <div class="absolute inset-y-0 right-1 flex items-center">
             {#if mode === 'add'}

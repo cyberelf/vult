@@ -1,6 +1,12 @@
 <script lang="ts">
   import { Check, X, Pencil } from 'lucide-svelte';
   import { tick } from 'svelte';
+  import { inlineEditorCount } from '$lib/stores/ui';
+
+  function trackEditor(_node: HTMLInputElement) {
+    inlineEditorCount.update(count => count + 1);
+    return { destroy: () => inlineEditorCount.update(count => count - 1) };
+  }
 
   interface Props {
     value?: string;
@@ -104,6 +110,7 @@
   {#if isEditing}
     <div class="flex items-center w-full relative">
       <input
+        use:trackEditor
         bind:this={inputRef}
         bind:value={tempValue}
         class="min-w-0 w-full bg-background text-foreground px-2 py-1 text-sm border border-primary rounded outline-none ring-1 ring-primary/20 pr-14"

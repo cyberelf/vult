@@ -22,7 +22,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::sync::RwLock;
+use tokio::sync::{RwLock, RwLockReadGuard};
+use zeroize::Zeroizing;
 
 #[cfg(feature = "windows-biometric")]
 use crate::biometric::CredentialStore;
@@ -395,6 +396,16 @@ impl AuthService {
         key_guard.as_ref().cloned().ok_or(VaultError::Locked)
     }
 
+    /// Hold through the database commit. Lock and PIN rotation need the write side.
+    /// Never acquire this lock recursively while a writer may be queued.
+    pub(super) async fn write_session(&self) -> Result<RwLockReadGuard<'_, VaultKey>> {
+        let guard = self.vault_key.read().await;
+        if !self.is_unlocked_async().await {
+            return Err(VaultError::Locked);
+        }
+        RwLockReadGuard::try_map(guard, Option::as_ref).map_err(|_| VaultError::Locked)
+    }
+
     /// Changes the vault PIN.
     ///
     /// This will:
@@ -431,22 +442,20 @@ impl AuthService {
         // Verify old PIN first and get the old master key
         self.unlock(old_pin).await?;
 
-        // Get the old master key before we change it
-        let old_vault_key = {
-            let key_guard = self.vault_key.read().await;
-            key_guard.clone().ok_or(VaultError::Locked)?
-        };
+        // Exclude edits until both the stored data and in-memory key agree.
+        let mut session = self.vault_key.write().await;
+        let old_vault_key = session.as_ref().ok_or(VaultError::Locked)?;
 
         // Generate new salt and key
         let new_salt = self.crypto.generate_salt();
         let new_vault_key = self.crypto.derive_master_key(new_pin, &new_salt)?;
 
         // Re-encrypt all existing keys with the new master key
-        let pool = &self.db.pool;
+        let mut tx = self.db.pool.begin_with("BEGIN IMMEDIATE").await?;
         let rows = sqlx::query_as::<_, crate::database::EncryptedApiKeyRow>(
             "SELECT id, app_name, key_name, api_url, description, encrypted_key_value, nonce, key_salt, created_at, updated_at FROM api_keys"
         )
-        .fetch_all(pool)
+        .fetch_all(&mut *tx)
         .await
         .map_err(|e| VaultError::Database(e.to_string()))?;
 
@@ -461,7 +470,7 @@ impl AuthService {
                 .map_err(|_| VaultError::InvalidInput("Invalid key salt length".to_string()))?;
 
             let old_per_key_key = crate::crypto::derive_per_key_encryption_key(
-                &old_vault_key,
+                old_vault_key,
                 app_name_for_encryption,
                 &row.key_name,
                 key_salt,
@@ -473,8 +482,10 @@ impl AuthService {
                 ciphertext: row.encrypted_key_value,
                 nonce: row.nonce,
             };
-            let key_value = crate::crypto::decrypt(&encrypted_data, &old_per_key_key)
-                .map_err(|e| VaultError::Decryption(e.to_string()))?;
+            let key_value = Zeroizing::new(
+                crate::crypto::decrypt(&encrypted_data, &old_per_key_key)
+                    .map_err(|e| VaultError::Decryption(e.to_string()))?,
+            );
 
             // Derive per-key encryption key with NEW master key (same salt)
             let new_per_key_key = crate::crypto::derive_per_key_encryption_key(
@@ -488,13 +499,14 @@ impl AuthService {
             // Re-encrypt with new key
             let new_encrypted = crate::crypto::encrypt(&key_value, &new_per_key_key)
                 .map_err(|e| VaultError::Encryption(e.to_string()))?;
+            drop(key_value);
 
             // Update the database
             sqlx::query("UPDATE api_keys SET encrypted_key_value = ?1, nonce = ?2 WHERE id = ?3")
                 .bind(&new_encrypted.ciphertext)
                 .bind(&new_encrypted.nonce)
                 .bind(&row.id)
-                .execute(pool)
+                .execute(&mut *tx)
                 .await
                 .map_err(|e| VaultError::Database(e.to_string()))?;
         }
@@ -508,12 +520,13 @@ impl AuthService {
         sqlx::query("UPDATE vault_config SET salt = ?1, pin_hash = ?2 WHERE id = 1")
             .bind(new_salt.as_slice())
             .bind(&new_pin_hash)
-            .execute(pool)
+            .execute(&mut *tx)
             .await
             .map_err(|e| VaultError::Database(e.to_string()))?;
 
         // Update in-memory key
-        *self.vault_key.write().await = Some(new_vault_key);
+        tx.commit().await?;
+        *session = Some(new_vault_key);
 
         Ok(())
     }

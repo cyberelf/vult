@@ -470,7 +470,7 @@ pub async fn update_api_key(
         .await
         .map_err(key_write_error)?;
 
-    // Fetch updated metadata only (no decryption for partial updates)
+    // Return only metadata and a mask, even when the save required re-encryption.
     let metadata = auth_manager
         .vault()
         .keys()

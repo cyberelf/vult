@@ -22,6 +22,7 @@
 
   // Cleanup activity tracking on app unmount
   onDestroy(async () => {
+    updates.stop();
     await activityTracker.destroy();
   });
 </script>

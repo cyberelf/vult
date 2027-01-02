@@ -6,7 +6,7 @@
 
 A cross-platform desktop application for securely storing and managing API keys with client-side encryption.
 
-![Version](https://img.shields.io/badge/version-0.2.7-blue)
+![Version](https://img.shields.io/badge/version-0.2.8-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Rust](https://img.shields.io/badge/rust-1.80%2B-orange)
 ![Tauri](https://img.shields.io/badge/tauri-2.1%2B-blueviolet)
@@ -31,6 +31,8 @@ A cross-platform desktop application for securely storing and managing API keys 
 The welcome screen shows the installed version and a brief introduction. Use the theme button in the header to switch between light and dark mode. On narrow windows, key details stack below each name.
 
 Choose **By app** next to the search box to group keys by application. Each heading shows the number of matching keys. Select it to expand or collapse the group. Keys without an app appear under **No app**. Searching opens matching groups automatically.
+
+When editing a key, leave **New API Key** blank to keep the saved secret. You can change the app, key name, URL or description without re-entering the key. Enter a new value only when replacing it.
 
 Expand a key to edit its app name and move it to a different group. Choose **List** to return to a flat list. Vult remembers the view on this device.
 
@@ -105,9 +107,11 @@ Vult provides two interfaces: a GUI (desktop app) and a CLI (command-line).
 
 #### Updating the desktop app
 
-Vult checks the [latest stable GitHub release](https://github.com/cyberelf/vult/releases/latest) on startup. After unlocking, select **Review update** to see what changed. **Later** hides the notice for this session. **Install and restart** downloads the package, checks its signature and version, then locks the vault and starts the installer. Windows may ask for administrator approval.
+Vult checks the [latest stable GitHub release](https://github.com/cyberelf/vult/releases/latest) at startup and every six hours while running. After a failed check, it retries when connectivity returns. If a new version is available, the lock screen shows a notice. The release notes open automatically once the vault is unlocked and you finish editing. **Later** silences reminders for that version until you quit Vult.
 
-Use **Settings → Software updates** to disable startup checks or check manually. Only release metadata is requested during a check. Vult sends no keys, PINs or vault data. If GitHub is unreachable, you can still use the vault.
+Use **Settings → Software updates** to disable automatic checks or check manually. Only release metadata is requested during a check. Vult sends no keys, PINs or vault data. If GitHub is unreachable, you can still use the vault.
+
+Choose **Install and restart** to download the package. Vult checks its signature and version, then locks the vault and starts the installer. Windows may ask for administrator approval.
 
 On v0.2.5 or earlier, manually install a release with the updater once. Keep the same Windows installer type (MSI or EXE). The current release tooling supplies Windows x64 updates. See [Publishing desktop updates](docs/desktop-updates.md) for the signing and release process.
 

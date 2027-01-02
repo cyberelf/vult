@@ -42,6 +42,32 @@ fn get_test_db_path(test_name: &str) -> PathBuf {
     path
 }
 
+#[tokio::test]
+async fn concurrent_renames_preserve_both_changes_and_the_secret() {
+    let (vault, path) = setup_test_vault("concurrent_renames").await;
+    let id = vault
+        .keys()
+        .create(Some("alpha"), "token", "original", None, None)
+        .await
+        .unwrap();
+    let app = UpdateKeyRequest {
+        app_name: Some(Some("beta".into())),
+        ..Default::default()
+    };
+    let name = UpdateKeyRequest {
+        key_name: Some("renamed".into()),
+        ..Default::default()
+    };
+    let keys = vault.keys();
+    let (a, b) = tokio::join!(keys.update(&id, app), keys.update(&id, name));
+    a.unwrap();
+    b.unwrap();
+    let updated = keys.get("beta", "renamed").await.unwrap();
+    assert_eq!(updated.key_value, "original");
+    drop(vault);
+    let _ = std::fs::remove_file(path);
+}
+
 /// Test re-encryption when app_name changes during inline editing
 #[tokio::test]
 async fn test_inline_edit_app_name_change() {

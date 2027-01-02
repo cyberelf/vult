@@ -115,7 +115,7 @@ enum Commands {
         /// Key name
         name: String,
 
-        /// New key value (will prompt if not provided)
+        /// Replacement key value (omit to keep the current key)
         #[arg(short, long)]
         value: Option<String>,
 
@@ -559,8 +559,7 @@ async fn cmd_update(
 
     let app_name = app.as_deref().unwrap_or("");
 
-    // First, get the existing key to get its ID
-    let existing = vault.keys().get(app_name, &name).await?;
+    let id = vault.keys().id_by_name(app_name, &name).await?;
 
     // Build update request
     let request = vult::services::UpdateKeyRequest {
@@ -570,7 +569,7 @@ async fn cmd_update(
         ..Default::default()
     };
 
-    vault.keys().update(&existing.id, request).await?;
+    vault.keys().update(&id, request).await?;
 
     let display_name = match app {
         Some(a) => format!("{}/{}", a, name),

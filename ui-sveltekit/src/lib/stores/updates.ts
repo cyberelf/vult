@@ -2,6 +2,7 @@ import { get, writable } from 'svelte/store';
 import { checkAppUpdate, installAppUpdate, isTauriAvailable } from '$lib/services/tauri';
 import type { UpdateInfo } from '$lib/types';
 
+const checkInterval = 6 * 60 * 60 * 1000;
 const preference = 'vult_check_updates_on_startup';
 type Status = 'idle' | 'checking' | 'current' | 'available' | 'installing' | 'error';
 interface State {
@@ -19,23 +20,46 @@ export function createUpdateStore() {
   });
   const patch = (changes: Partial<State>) => state.update(s => ({ ...s, ...changes }));
   let started = false;
+  let timer: number | undefined;
+  let deferredVersion: string | null = null;
+
+  function schedule() {
+    window.clearInterval(timer);
+    timer = undefined;
+    if (started && get(state).automatic) {
+      timer = window.setInterval(() => void runCheck(true), checkInterval);
+      void runCheck(true);
+    }
+  }
+
+  function retryWhenOnline() {
+    if (get(state).status === 'error') void runCheck(true);
+  }
 
   function setAutomatic(automatic: boolean) {
     try {
       localStorage.setItem(preference, String(automatic));
       patch({ automatic });
+      if (started) schedule();
     } catch {
       patch({ error: 'Could not save the update preference on this device.' });
     }
   }
 
-  async function check() {
-    const { status } = get(state);
+  async function runCheck(background: boolean) {
+    const { status, automatic, dialog } = get(state);
+    if (background && (!started || !automatic || dialog)) return;
     if (status === 'checking' || status === 'installing') return;
-    patch({ status: 'checking', error: '', offer: null, dismissed: false });
+    patch({ status: 'checking', error: '', offer: null });
     try {
       const offer = await checkAppUpdate();
-      patch(offer.version ? { status: 'available', offer } : { status: 'current', dialog: false });
+      if (background && (!started || !get(state).automatic)) {
+        patch({ status: 'idle' });
+        return;
+      }
+      patch(offer.version
+        ? { status: 'available', offer, dismissed: background && offer.version === deferredVersion }
+        : { status: 'current', dialog: false, dismissed: false });
     } catch (error) {
       patch({ status: 'error', error: error instanceof Error ? error.message : 'Update check failed.' });
     }
@@ -51,7 +75,16 @@ export function createUpdateStore() {
       // Without access to the stored preference, only allow manual checks.
     }
     patch({ automatic });
-    if (automatic) void check();
+    window.addEventListener('online', retryWhenOnline);
+    schedule();
+  }
+
+  function stop() {
+    if (!started) return;
+    started = false;
+    window.clearInterval(timer);
+    timer = undefined;
+    window.removeEventListener('online', retryWhenOnline);
   }
 
   async function install() {
@@ -67,10 +100,13 @@ export function createUpdateStore() {
   }
 
   return {
-    subscribe: state.subscribe, start, setAutomatic, check, install,
+    subscribe: state.subscribe, start, stop, setAutomatic, check: () => runCheck(false), install,
     review: () => { if (get(state).offer) patch({ dialog: true }); },
     dismiss: () => {
-      if (get(state).status !== 'installing') patch({ dialog: false, dismissed: true });
+      const { status, offer } = get(state);
+      if (status === 'installing') return;
+      if (offer?.version) deferredVersion = offer.version;
+      patch({ dialog: false, dismissed: true });
     },
   };
 }

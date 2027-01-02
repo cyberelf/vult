@@ -125,8 +125,11 @@ impl CryptoService {
     ) -> Result<String> {
         let per_key_key = self.derive_per_key_key(master_key, app_name, key_name, salt)?;
         let plaintext = self.decrypt(encrypted, &per_key_key)?;
-        String::from_utf8(plaintext)
-            .map_err(|_| VaultError::Decryption("Invalid UTF-8 in decrypted data".to_string()))
+        String::from_utf8(plaintext).map_err(|error| {
+            use zeroize::Zeroize;
+            error.into_bytes().zeroize();
+            VaultError::Decryption("Invalid UTF-8 in decrypted data".to_string())
+        })
     }
 }
 
